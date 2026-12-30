@@ -12,3 +12,4 @@ First version.
 - Minimalist interface in English, Portuguese and Spanish.
 - Uses the subtitles of the video when they are in the chosen language.
 - Saves `.srt` files from the player or with `--export`.
+- Works around an mpv 0.42 and NVIDIA bug on Wayland that closed the player when the first video was opened from the start screen.

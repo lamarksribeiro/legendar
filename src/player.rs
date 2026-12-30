@@ -62,6 +62,11 @@ impl Player {
         if let Some(d) = crate::config::user_dir("PICTURES") {
             cmd.arg(format!("--screenshot-directory={}", d.display()));
         }
+        // NVIDIA's driver keeps the colour object of the empty window; when mpv asks for its own as the first video
+        // opens, compositors such as Hyprland close us (mpv issue 18868). The price is HDR shown as SDR.
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() && Path::new("/proc/driver/nvidia/version").exists() {
+            cmd.arg("--target-colorspace-hint=no");
+        }
         // Anything mpv can do, for whoever wants it.
         if let Some(own) = crate::config::dir().map(|d| d.join("mpv.conf")).filter(|p| p.exists()) {
             cmd.arg(format!("--include={}", own.display()));

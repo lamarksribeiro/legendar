@@ -116,6 +116,7 @@ On a stream it also depends on the server: the audio is fetched ahead of the pic
 - Live broadcasts are not supported: Legendar needs to hear a little into the future.
 - The audio is always heard from the beginning, so jumping far ahead right after opening a long stream may show nothing for a while.
 - Videos with DRM (Netflix, Prime Video, Disney+…) cannot be opened.
+- HDR is shown as SDR on Wayland with an NVIDIA card, to avoid [a crash](https://github.com/mpv-player/mpv/issues/18868). To try it anyway, put `target-colorspace-hint=auto` in the configuration file below.
 - Speakers are not identified, and sounds are not described.
 
 ## Configuration

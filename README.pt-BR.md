@@ -79,6 +79,7 @@ Boa para acompanhar um filme, não para substituir um tradutor. Espere erros em 
 - Transmissões ao vivo não são suportadas: o Legendar precisa ouvir um pouco do futuro.
 - O áudio é sempre ouvido desde o começo; pular bem adiante logo depois de abrir uma transmissão longa pode deixar um tempo sem legenda.
 - Vídeos com DRM (Netflix, Prime Video, Disney+…) não abrem.
+- HDR aparece como SDR em Wayland com placa NVIDIA, para evitar [uma queda](https://github.com/mpv-player/mpv/issues/18868).
 - Não identifica quem fala nem descreve sons.
 
 ## Mais
