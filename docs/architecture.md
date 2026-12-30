@@ -35,7 +35,7 @@ flowchart LR
 1. mpv starts with `--no-config`, our settings and our interface, inside a private temporary folder.
 2. When the file loads, `app.rs` looks for a subtitle track in the chosen language. If there is one, it is selected and nothing else happens.
 3. Otherwise the listener starts. Up to 25 seconds of speech, usually 8, tell the language, unless it was chosen by hand. That audio is not wasted: transcription starts with it.
-4. Each sentence goes to the translator with its neighbours, up to 12 at a time. If the video is already in the chosen language, translation is skipped.
+4. Sentences are translated on their own, sent to the translator in batches of up to 12 for speed. If the video is already in the chosen language, translation is skipped.
 5. The subtitle file is rewritten and reloaded. Reloading makes the text on screen blink, so it waits for a silence unless something new is due right now.
 
 ## Keeping up

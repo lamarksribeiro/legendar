@@ -10,7 +10,7 @@ Everything runs on your computer. No account, no cloud, no graphics card.
 [![CI](https://github.com/lamarksribeiro/legendar/actions/workflows/ci.yml/badge.svg)](https://github.com/lamarksribeiro/legendar/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-f5b83d)](LICENSE)
 
-[Português (Brasil)](README.pt-BR.md)
+[Website](https://legendar.fracta.online) · [Português (Brasil)](README.pt-BR.md)
 
 <img src="docs/images/player.jpg" alt="Legendar playing an English film with subtitles in Brazilian Portuguese">
 

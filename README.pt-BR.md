@@ -7,7 +7,7 @@
 **Um player de vídeo minimalista que escreve e traduz legendas enquanto você assiste.**<br>
 Tudo roda no seu computador. Sem conta, sem nuvem, sem placa de vídeo.
 
-[English](README.md)
+[Página](https://legendar.fracta.online) · [English](README.md)
 
 <img src="docs/images/player.jpg" alt="Legendar tocando um filme em inglês com legendas em português">
 
