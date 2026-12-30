@@ -12,13 +12,13 @@ publish = false # installed from releases; TinyASR is not on crates.io
 anyhow = "1"
 ct2rs = { version = "0.12", default-features = false, features = ["dnnl", "openmp-runtime-comp", "sentencepiece"] }
 flate2 = "1"
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+rfd = { version = "0.16", default-features = false, features = ["xdg-portal", "async-std"] }
 sentencepiece = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 tinyasr = { path = "vendor/tinyasr" }
-ureq = "2.12"
+ureq = "3.6"
 url = "2"
 
 [profile.release]
