@@ -1,0 +1,83 @@
+//! The real program on a real voice. Needs ffmpeg, mpv and the network (about 420 MB of models the first time):
+//! `cargo test --release -- --ignored`
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+const VOICE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fr.mkv");
+
+/// Preferences go to a temporary place; models stay where they are, to be downloaded once.
+fn legendar(home: &Path) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_legendar"));
+    c.env("XDG_CONFIG_HOME", home).env("XDG_STATE_HOME", home).env("XDG_RUNTIME_DIR", home).env("LC_ALL", "C.UTF-8");
+    c
+}
+
+fn home(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("legendar-test-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn export(home: &Path, to: &str) -> String {
+    let srt = home.join(format!("{to}.srt"));
+    let out = legendar(home).args(["--to", to, "--export"]).arg(&srt).arg(VOICE).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    std::fs::read_to_string(srt).unwrap().to_lowercase()
+}
+
+#[test]
+#[ignore = "downloads models"]
+fn hears_french_and_translates_it() {
+    let home = home("export");
+    let fr = export(&home, "fr");
+    assert!(fr.starts_with("1\n00:00:0"), "{fr}");
+    assert!(fr.contains("accident") && fr.contains("athlètes"), "{fr}");
+    let pt = export(&home, "pt-BR");
+    assert!(pt.contains("acidente") && pt.contains("atletas"), "{pt}");
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+#[ignore = "downloads models"]
+fn plays_with_subtitles() {
+    let home = home("play");
+    let mut child = legendar(&home).args(["--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();
+    let socket = home.join(format!("legendar-{}/mpv.sock", child.id()));
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let stream = loop {
+        match UnixStream::connect(&socket) {
+            Ok(s) => break s,
+            Err(e) => assert!(Instant::now() < deadline && child.try_wait().unwrap().is_none(), "no player: {e}"),
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let (mut to, mut from) = (stream.try_clone().unwrap(), BufReader::new(stream));
+    let mut ask = |command: Value| -> Value {
+        writeln!(to, "{}", json!({ "command": command, "request_id": 7 })).unwrap();
+        loop {
+            let mut line = String::new();
+            assert!(from.read_line(&mut line).unwrap() > 0, "the player closed");
+            let v: Value = serde_json::from_str(&line).unwrap();
+            if v["request_id"] == 7 {
+                return v["data"].clone();
+            }
+        }
+    };
+    let shown = loop {
+        let text = ask(json!(["get_property", "sub-text"]));
+        match text.as_str() {
+            Some(t) if !t.is_empty() => break t.to_lowercase(),
+            _ => assert!(Instant::now() < deadline, "no subtitle on screen"),
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(shown.contains("accident"), "{shown}");
+    writeln!(to, "{}", json!({ "command": ["quit"] })).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(!socket.exists(), "temporary files left behind");
+    std::fs::remove_dir_all(home).unwrap();
+}

@@ -1,0 +1,154 @@
+<div align="center">
+
+<img src="assets/icons/legendar.svg" width="96" alt="">
+
+# Legendar
+
+**A minimalist video player that writes and translates subtitles while you watch.**<br>
+Everything runs on your computer. No account, no cloud, no graphics card.
+
+[![CI](https://github.com/lamarksribeiro/legendar/actions/workflows/ci.yml/badge.svg)](https://github.com/lamarksribeiro/legendar/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-f5b83d)](LICENSE)
+
+[Português (Brasil)](README.pt-BR.md)
+
+<img src="docs/images/player.jpg" alt="Legendar playing an English film with subtitles in Brazilian Portuguese">
+
+</div>
+
+Open a film, a clip or a link. Legendar listens ahead of what you are watching, finds out which language is spoken, and shows subtitles in the language you chose. Usually before the first line is said.
+
+## Features
+
+- **Subtitles in 36 languages** for videos spoken in 72, with the spoken language detected automatically.
+- **Fast on an ordinary CPU.** A 12-minute film is heard and translated in 5 seconds on a desktop Core i5.
+- **Private.** The audio never leaves your machine. The network is only used to download language models, and for the videos you open from it.
+- **Files and links**: anything mpv plays, HLS streams, and pages such as YouTube with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+- **Respects good subtitles.** If the video already has them in your language, those are used. The generated ones are one click away.
+- **What you expect from a player**: audio tracks, chapters, speed, subtitle size, height and delay, screenshots, resume where you stopped.
+- **Saves `.srt` files**, from the menu or from the command line without opening a window.
+
+<table>
+<tr>
+<td><img src="docs/images/languages.jpg" alt="Menu with the subtitle languages"></td>
+<td><img src="docs/images/start.jpg" alt="Start screen"></td>
+</tr>
+</table>
+
+## Install
+
+Legendar runs on **Linux x86-64**, on Wayland and X11. It needs `mpv` and `ffmpeg`; `yt-dlp` is optional.
+
+```sh
+# 1. Arch                      # Debian, Ubuntu                 # Fedora (RPM Fusion for the full ffmpeg)
+sudo pacman -S mpv ffmpeg      # sudo apt install mpv ffmpeg    # sudo dnf install mpv ffmpeg
+
+# 2. Legendar, in ~/.local
+curl -LO https://github.com/lamarksribeiro/legendar/releases/latest/download/legendar-x86_64-linux.tar.gz
+tar xf legendar-x86_64-linux.tar.gz
+./legendar-x86_64-linux/install.sh
+```
+
+To remove it: `./legendar-x86_64-linux/install.sh --uninstall`. For Arch there is also a [PKGBUILD](packaging/arch/PKGBUILD).
+
+The first time you use a language, its models are downloaded: about 35 MB to hear it and 240 to 340 MB to translate.
+
+## Use
+
+Open Legendar from your applications menu and drop a video on it, or:
+
+```sh
+legendar film.mkv
+legendar --to pt-BR https://example.com/stream/master.m3u8
+legendar --to es --export film.es.srt film.mkv    # no window, just the subtitle file
+legendar --from ja --to en film.mkv               # when you would rather not rely on detection
+legendar --languages
+```
+
+The language you pick is remembered. The thin amber line under the seek bar shows how far the subtitles are ready. If you start before they are, playback waits a moment; press <kbd>Space</kbd> to play anyway.
+
+| Key | | Key | |
+|---|---|---|---|
+| <kbd>Space</kbd> | play, pause | <kbd>S</kbd> | subtitles menu |
+| <kbd>←</kbd> <kbd>→</kbd> | 5 seconds (<kbd>Shift</kbd>: 1 minute) | <kbd>C</kbd> | subtitles on, off |
+| <kbd>J</kbd> <kbd>L</kbd> | 10 seconds | <kbd>A</kbd> | audio menu |
+| <kbd>↑</kbd> <kbd>↓</kbd>, wheel | volume | <kbd>O</kbd> | settings menu |
+| <kbd>M</kbd> | mute | <kbd>+</kbd> <kbd>-</kbd> | subtitle size |
+| <kbd>F</kbd>, double click | full screen | <kbd>Z</kbd> <kbd>X</kbd> | subtitle delay |
+| <kbd>[</kbd> <kbd>]</kbd> | speed (<kbd>Backspace</kbd>: normal) | <kbd>Ctrl</kbd> <kbd>S</kbd> | save the subtitles as `.srt` |
+| <kbd>,</kbd> <kbd>.</kbd> | frame by frame | <kbd>Shift</kbd> <kbd>S</kbd> | screenshot |
+| <kbd>PgUp</kbd> <kbd>PgDn</kbd> | chapters | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | open file / paste link |
+
+The interface is in English, Portuguese and Spanish, following the system.
+
+## Languages
+
+**Subtitles:** English, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese (Brazil), Russian, Indonesian, Urdu, German, Japanese, Vietnamese, Turkish, Korean, Italian, Persian, Tamil, Thai, Polish, Ukrainian, Dutch, Romanian, Greek, Czech, Swedish, Hungarian, Hebrew, Danish, Finnish, Norwegian, Slovak, Bulgarian, Croatian, Serbian.
+
+**Spoken:** all of the above and 36 more; `legendar --languages` lists them. A few can only be subtitled in the language spoken, because the translator does not know them.
+
+English into Portuguese, Spanish, French and Italian uses a dedicated model for each pair. Every other combination uses one universal model.
+
+### How good is it?
+
+Good enough to follow a film, not to replace a translator. Expect mistakes in names, songs, slang, overlapping voices and loud scenes. Measured on the short film *Tears of Steel* against its official subtitles (chrF, higher is better):
+
+| English to | Portuguese | Italian | Spanish | French | Dutch | German | Russian | Polish | Japanese |
+|---|---|---|---|---|---|---|---|---|---|
+| chrF | 68.7 | 68.3 | 66.1 | 59.3 | 58.5 | 55.5 | 49.1 | 48.7 | 22.2 |
+
+That is one short film, so take it as an indication. Scores are not comparable between scripts, but Japanese is clearly the weakest here.
+
+### How fast is it?
+
+*Tears of Steel* (12 min 14 s), local file, Core i5-12400F, models already downloaded:
+
+| | Time for the whole film | Peak memory |
+|---|---|---|
+| English → Portuguese | 5.4 s | 436 MB |
+| English → Japanese | 5.7 s | 554 MB |
+
+On a stream it also depends on the server: the audio is fetched ahead of the picture.
+
+## Limitations
+
+- Linux only for now. The core is portable; the window integration and the packages are not there yet.
+- Live broadcasts are not supported: Legendar needs to hear a little into the future.
+- The audio is always heard from the beginning, so jumping far ahead right after opening a long stream may show nothing for a while.
+- Videos with DRM (Netflix, Prime Video, Disney+…) cannot be opened.
+- Speakers are not identified, and sounds are not described.
+
+## Configuration
+
+Legendar uses mpv underneath, with its own settings and interface, and leaves your mpv configuration alone. To change something, put [mpv options](https://mpv.io/manual/stable/#options) in `~/.config/legendar/mpv.conf`:
+
+```ini
+sub-font=Inter
+sub-color="#FFE9A8"
+hwdec=no
+```
+
+For a single run, add them after `--`: `legendar film.mkv -- --fullscreen`.
+
+Models are kept in `~/.local/share/legendar/models` and can be deleted at any time.
+
+## Build from source
+
+You need a recent stable [Rust](https://rustup.rs), a C++ compiler, CMake and the Wayland development files (`libwayland-dev` on Debian and Ubuntu).
+
+```sh
+git clone https://github.com/lamarksribeiro/legendar
+cd legendar
+cargo build --release      # the first build compiles the translation engine and takes several minutes
+./scripts/install.sh
+```
+
+[How it works](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+## Credits
+
+Legendar stands on [TinyASR](https://github.com/TelegramMessenger/TinyASR) for speech, [CTranslate2](https://github.com/OpenNMT/CTranslate2) with [SMaLL-100](https://huggingface.co/alirezamsh/small100) and [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) for translation, [Silero VAD](https://github.com/snakers4/silero-vad), [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org).
+
+Images: *Tears of Steel*, (CC) Blender Foundation, [mango.blender.org](https://mango.blender.org).
+
+[Apache License 2.0](LICENSE). Models and libraries have their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).

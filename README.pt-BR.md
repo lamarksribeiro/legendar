@@ -1,0 +1,88 @@
+<div align="center">
+
+<img src="assets/icons/legendar.svg" width="96" alt="">
+
+# Legendar
+
+**Um player de vídeo minimalista que escreve e traduz legendas enquanto você assiste.**<br>
+Tudo roda no seu computador. Sem conta, sem nuvem, sem placa de vídeo.
+
+[English](README.md)
+
+<img src="docs/images/player.jpg" alt="Legendar tocando um filme em inglês com legendas em português">
+
+</div>
+
+Abra um filme, um clipe ou um link. O Legendar ouve adiante do ponto em que você está, descobre o idioma falado e mostra legendas no idioma que você escolheu. Em geral, antes da primeira fala.
+
+## O que ele faz
+
+- **Legendas em 36 idiomas** para vídeos falados em 72, com detecção automática do idioma falado.
+- **Rápido em um processador comum.** Um filme de 12 minutos é ouvido e traduzido em 5 segundos em um Core i5 de mesa.
+- **Privado.** O áudio nunca sai da sua máquina. A rede só é usada para baixar os modelos de idioma e os vídeos que você abrir dela.
+- **Arquivos e links**: tudo o que o mpv toca, transmissões HLS e páginas como o YouTube, com o [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+- **Respeita legendas boas.** Se o vídeo já traz legendas no seu idioma, são elas que aparecem. As geradas ficam a um clique.
+- **O que se espera de um player**: faixas de áudio, capítulos, velocidade, tamanho, altura e atraso da legenda, capturas de tela, continuar de onde parou.
+- **Salva em `.srt`**, pelo menu ou pela linha de comando, sem abrir janela.
+
+## Instalação
+
+O Legendar roda em **Linux x86-64**, em Wayland e X11. Precisa de `mpv` e `ffmpeg`; o `yt-dlp` é opcional.
+
+```sh
+# 1. Arch                      # Debian, Ubuntu                 # Fedora (RPM Fusion para o ffmpeg completo)
+sudo pacman -S mpv ffmpeg      # sudo apt install mpv ffmpeg    # sudo dnf install mpv ffmpeg
+
+# 2. Legendar, em ~/.local
+curl -LO https://github.com/lamarksribeiro/legendar/releases/latest/download/legendar-x86_64-linux.tar.gz
+tar xf legendar-x86_64-linux.tar.gz
+./legendar-x86_64-linux/install.sh
+```
+
+Para remover: `./legendar-x86_64-linux/install.sh --uninstall`. Para Arch há também um [PKGBUILD](packaging/arch/PKGBUILD).
+
+No primeiro uso de cada idioma os modelos são baixados: cerca de 35 MB para ouvir e de 240 a 340 MB para traduzir.
+
+## Uso
+
+Abra o Legendar pelo menu de aplicativos e solte um vídeo nele, ou:
+
+```sh
+legendar filme.mkv
+legendar --to pt-BR https://exemplo.com/stream/master.m3u8
+legendar --to pt-BR --export filme.pt-BR.srt filme.mkv   # sem janela, só o arquivo de legenda
+legendar --from ja --to pt-BR filme.mkv                  # quando preferir não depender da detecção
+legendar --languages
+```
+
+O idioma escolhido fica guardado. A linha âmbar fina sob a barra de progresso mostra até onde as legendas estão prontas. Se você começar antes disso, o vídeo espera um instante; aperte <kbd>Espaço</kbd> para tocar assim mesmo.
+
+| Tecla | | Tecla | |
+|---|---|---|---|
+| <kbd>Espaço</kbd> | tocar, pausar | <kbd>S</kbd> | menu de legendas |
+| <kbd>←</kbd> <kbd>→</kbd> | 5 segundos (<kbd>Shift</kbd>: 1 minuto) | <kbd>C</kbd> | liga e desliga a legenda |
+| <kbd>J</kbd> <kbd>L</kbd> | 10 segundos | <kbd>A</kbd> | menu de áudio |
+| <kbd>↑</kbd> <kbd>↓</kbd>, roda | volume | <kbd>O</kbd> | menu de ajustes |
+| <kbd>M</kbd> | mudo | <kbd>+</kbd> <kbd>-</kbd> | tamanho da legenda |
+| <kbd>F</kbd>, clique duplo | tela cheia | <kbd>Z</kbd> <kbd>X</kbd> | atraso da legenda |
+| <kbd>[</kbd> <kbd>]</kbd> | velocidade (<kbd>Backspace</kbd>: normal) | <kbd>Ctrl</kbd> <kbd>S</kbd> | salvar as legendas em `.srt` |
+| <kbd>,</kbd> <kbd>.</kbd> | quadro a quadro | <kbd>Shift</kbd> <kbd>S</kbd> | captura de tela |
+| <kbd>PgUp</kbd> <kbd>PgDn</kbd> | capítulos | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | abrir arquivo / colar link |
+
+## Qualidade
+
+Boa para acompanhar um filme, não para substituir um tradutor. Espere erros em nomes, músicas, gírias, vozes sobrepostas e cenas barulhentas. De inglês para português, espanhol, francês e italiano há um modelo dedicado a cada par; as outras combinações usam um modelo universal, mais fraco. As medições estão no [README em inglês](README.md#how-good-is-it).
+
+## Limitações
+
+- Só Linux, por enquanto.
+- Transmissões ao vivo não são suportadas: o Legendar precisa ouvir um pouco do futuro.
+- O áudio é sempre ouvido desde o começo; pular bem adiante logo depois de abrir uma transmissão longa pode deixar um tempo sem legenda.
+- Vídeos com DRM (Netflix, Prime Video, Disney+…) não abrem.
+- Não identifica quem fala nem descreve sons.
+
+## Mais
+
+[Configuração e compilação](README.md#configuration) · [Como funciona](docs/architecture.md) · [Como contribuir](CONTRIBUTING.md) · [Histórico](CHANGELOG.md) · [Licenças de terceiros](THIRD_PARTY.md)
+
+Imagens: *Tears of Steel*, (CC) Blender Foundation, [mango.blender.org](https://mango.blender.org).

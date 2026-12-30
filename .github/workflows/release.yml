@@ -1,0 +1,29 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04 # an older glibc runs on more distributions
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake g++ pkg-config libwayland-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Pack
+        run: |
+          name=legendar-x86_64-linux
+          mkdir "$name"
+          cp target/release/legendar scripts/install.sh packaging/linux/* assets/icons/legendar.svg README.md LICENSE THIRD_PARTY.md "$name"
+          tar czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on = index($0, "[" v "]")} on && !/^## /' CHANGELOG.md > notes.md
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" legendar-x86_64-linux.tar.gz* --title "Legendar ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

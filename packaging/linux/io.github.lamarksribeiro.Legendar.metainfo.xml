@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lamarksribeiro.Legendar</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Legendar</name>
+  <summary>Video player that writes and translates subtitles in real time</summary>
+  <summary xml:lang="pt_BR">Player de vídeo que escreve e traduz legendas em tempo real</summary>
+  <description>
+    <p>Legendar listens to the video, finds out which language is spoken and shows subtitles in the language you choose, while you watch. Everything runs on your computer: no account, no cloud, no graphics card needed.</p>
+    <p xml:lang="pt_BR">O Legendar ouve o vídeo, descobre o idioma falado e mostra legendas no idioma que você escolher, enquanto você assiste. Tudo roda no seu computador: sem conta, sem nuvem, sem precisar de placa de vídeo.</p>
+  </description>
+  <launchable type="desktop-id">legendar.desktop</launchable>
+  <url type="homepage">https://github.com/lamarksribeiro/legendar</url>
+  <url type="bugtracker">https://github.com/lamarksribeiro/legendar/issues</url>
+  <developer id="io.github.lamarksribeiro"><name>Legendar contributors</name></developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-30"/>
+  </releases>
+</component>

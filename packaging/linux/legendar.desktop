@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Legendar
+GenericName=Video Player
+GenericName[pt_BR]=Player de vídeo
+GenericName[es]=Reproductor de vídeo
+Comment=Watch anything with subtitles in your language
+Comment[pt_BR]=Assista a qualquer coisa com legendas no seu idioma
+Comment[es]=Mira cualquier cosa con subtítulos en tu idioma
+Exec=legendar %U
+Icon=legendar
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=video;movie;subtitles;translate;legenda;filme;subtítulos;
+StartupWMClass=legendar
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/mp2t;video/x-flv;video/ogg;video/3gpp;video/x-ms-wmv;application/vnd.apple.mpegurl;application/x-mpegurl;

@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - run: cargo fmt -p legendar --check
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 shellcheck desktop-file-utils appstream
+      - run: luac5.1 -p assets/ui/legendar.lua # mpv runs Lua 5.1/5.2
+      - run: shellcheck scripts/install.sh
+      - run: desktop-file-validate packaging/linux/legendar.desktop
+      - run: appstreamcli validate --no-net packaging/linux/*.metainfo.xml
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake g++ pkg-config libwayland-dev mpv ffmpeg
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --release --locked --all-targets -p legendar --no-deps -- -D warnings
+      - run: cargo test --release --locked
+      - uses: actions/cache@v6
+        with:
+          path: ~/.local/share/legendar/models
+          key: models-${{ hashFiles('models.json') }}
+      - name: End to end, with real models and mpv
+        run: cargo test --release --locked --test end_to_end -- --ignored

@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps, and a screenshot if it helps. English or Portuguese.
+    validations: { required: true }
+  - type: textarea
+    id: media
+    attributes:
+      label: About the video
+      description: File or stream, spoken language, subtitle language. A public sample helps a lot.
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Output of the commands below, plus your distribution and desktop.
+      value: |
+        legendar --version:
+        mpv --version | head -1:
+        ffmpeg -version | head -1:
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Terminal output
+      description: Run `legendar` from a terminal and paste what it prints.
+      render: text

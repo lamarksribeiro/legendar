@@ -1,0 +1,5 @@
+* text=auto eol=lf
+vendor/** linguist-vendored
+models.json linguist-generated
+*.mkv binary
+*.jpg binary

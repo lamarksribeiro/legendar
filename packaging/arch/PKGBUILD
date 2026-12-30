@@ -1,0 +1,33 @@
+# Arch Linux package. Build with: cd packaging/arch && makepkg -si
+pkgname=legendar
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Video player that writes and translates subtitles in real time, entirely on your machine'
+arch=('x86_64')
+url='https://github.com/lamarksribeiro/legendar'
+license=('Apache-2.0')
+depends=('mpv' 'ffmpeg' 'gcc-libs' 'glibc' 'wayland')
+makedepends=('cargo' 'cmake' 'git')
+optdepends=('yt-dlp: open video pages such as YouTube'
+            'xdg-desktop-portal: file chooser'
+            'wl-clipboard: paste links on Wayland'
+            'xclip: paste links on X11')
+options=('!lto' '!debug') # C++ and Rust LTO objects do not mix
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname"
+    cargo build --release --locked
+}
+
+check() {
+    cd "$pkgname"
+    cargo test --release --locked
+}
+
+package() {
+    cd "$pkgname"
+    PREFIX="$pkgdir/usr" sh scripts/install.sh >/dev/null
+    install -Dm644 LICENSE THIRD_PARTY.md -t "$pkgdir/usr/share/licenses/$pkgname"
+}
