@@ -1,0 +1,27 @@
+name: Prova
+on: { push: { branches: [prova] } }
+permissions: { contents: read }
+jobs:
+  prova:
+    strategy: { fail-fast: false, matrix: { shell: [powershell, pwsh] } }
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.shell == 'powershell'
+        shell: powershell
+        run: irm https://legendar.fracta.online/baixar/windows.ps1 | iex
+      - if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: irm https://legendar.fracta.online/baixar/windows.ps1 | iex
+      - shell: pwsh
+        run: |
+          $u = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -like 'Legendar*'
+          $u | Format-List DisplayName, DisplayVersion, InstallLocation
+          if (-not $u) { throw 'nao instalou' }
+          if (Test-Path "$env:TEMP\Legendar-Setup.exe") { throw 'sobrou o instalador' }
+          $e = Join-Path $u.InstallLocation 'legendar.com'
+          & $e --version
+          & $e --to pt-BR --export saida.srt tests\data\fr.mkv
+          if ($LASTEXITCODE) { throw "saiu com $LASTEXITCODE" }
+          Get-Content saida.srt -Encoding utf8 | Select-Object -First 12
