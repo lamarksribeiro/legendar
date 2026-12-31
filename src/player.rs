@@ -1,11 +1,11 @@
 //! mpv, dressed in our interface and driven over its IPC socket.
+use crate::os::{self, Place};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
@@ -28,7 +28,7 @@ type Waiting = Arc<Mutex<HashMap<u64, Sender<Value>>>>;
 
 pub struct Player {
     child: Child,
-    socket: UnixStream,
+    socket: os::Connection,
     waiting: Waiting,
     next: AtomicU64,
 }
@@ -47,25 +47,22 @@ impl Player {
             std::fs::write(dir.join(name), body)?;
         }
         let at = |f: &str| dir.join(f).display().to_string();
-        let mut cmd = Command::new("mpv");
+        let endpoint = os::endpoint(dir);
+        let mut cmd = os::command("mpv");
         cmd.args(["--no-config", "--load-scripts=no", "--osc=no"])
             .arg(format!("--include={}", at("mpv.conf")))
             .arg(format!("--input-conf={}", at("input.conf")))
             .arg(format!("--script={}", at("legendar.lua")))
             .arg(format!("--script-opts=legendar-ui={ui}"))
-            .arg(format!("--input-ipc-server={}", at("mpv.sock")))
-            .arg(format!("--volume={volume}"));
+            .arg(format!("--input-ipc-server={}", endpoint.display()))
+            .arg(format!("--volume={volume}"))
+            .args(os::player_options());
         // With --no-config mpv has nowhere to keep these.
         if let Some(d) = crate::config::state_dir() {
             cmd.arg(format!("--watch-later-dir={}", d.join("positions").display()));
         }
-        if let Some(d) = crate::config::user_dir("PICTURES") {
+        if let Some(d) = os::place(Place::Pictures) {
             cmd.arg(format!("--screenshot-directory={}", d.display()));
-        }
-        // NVIDIA's driver keeps the colour object of the empty window; when mpv asks for its own as the first video
-        // opens, compositors such as Hyprland close us (mpv issue 18868). The price is HDR shown as SDR.
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() && Path::new("/proc/driver/nvidia/version").exists() {
-            cmd.arg("--target-colorspace-hint=no");
         }
         // Anything mpv can do, for whoever wants it.
         if let Some(own) = crate::config::dir().map(|d| d.join("mpv.conf")).filter(|p| p.exists()) {
@@ -79,7 +76,7 @@ impl Player {
             .spawn()
             .context("mpv not found; install it with your package manager")?;
         let socket = loop {
-            if let Ok(s) = UnixStream::connect(dir.join("mpv.sock")) {
+            if let Ok(s) = os::connect(&endpoint) {
                 break s;
             }
             if let Some(status) = child.try_wait()? {

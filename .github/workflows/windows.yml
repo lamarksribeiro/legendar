@@ -1,0 +1,53 @@
+name: Windows
+on:
+  push:
+    branches: [main, windows]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy; rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/legendar/models
+          key: models-windows-${{ hashFiles('models.json') }}
+      - run: packaging/windows/build.ps1 -Only programs
+      - run: cargo clippy --release --locked --all-targets -p legendar --no-deps -- -D warnings
+      - run: cargo test --release --locked
+      - name: End to end, with real models and mpv
+        run: |
+          $env:PATH = "$PWD\target\programs\bin;$env:PATH"
+          cargo test --release --locked --test end_to_end -- --ignored --nocapture
+      - name: Installer
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          packaging/windows/build.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: legendar-windows
+          path: dist/Legendar-Setup-*
+      - name: Install, use, look and uninstall
+        run: packaging/windows/try.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: target/screens
+          if-no-files-found: ignore

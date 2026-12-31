@@ -5,6 +5,7 @@ mod langs;
 mod listen;
 mod media;
 mod models;
+mod os;
 mod player;
 mod subtitles;
 mod translate;
@@ -31,10 +32,13 @@ Examples:
   legendar --to es --export movie.es.srt movie.mkv";
 
 fn main() -> std::process::ExitCode {
+    os::prepare();
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("legendar: {e:#}");
+            if !os::alert(&format!("{e:#}")) {
+                eprintln!("legendar: {e:#}");
+            }
             std::process::ExitCode::FAILURE
         }
     }

@@ -49,7 +49,7 @@ local T = WORDS[opt.ui] or WORDS.en
 -- ── Look ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 local INK, DIM, ACCENT, PANEL, LINE = 'F4F4F5', 'A1A1AA', 'F5B83D', '17171A', '3F3F46'
-local FONT = 'sans-serif'
+local FONT = mp.get_property('platform') == 'windows' and 'Segoe UI' or 'sans-serif'
 local BAR = 92 -- height of the controls
 local HIDE = 2.2 -- seconds without moving the mouse
 
@@ -871,7 +871,7 @@ local function clipboard()
 end
 on('paste', function()
     local s = (clipboard() or ''):gsub('^%s+', ''):gsub('%s+$', '')
-    if s:match('^%a[%w+.-]*://%S+$') or (s:sub(1, 1) == '/' and utils.file_info(s)) then
+    if s:match('^%a[%w+.-]*://%S+$') or ((s:sub(1, 1) == '/' or s:match('^%a:[\\/]')) and utils.file_info(s)) then
         mp.commandv('loadfile', s)
         mp.set_property_bool('pause', false)
     else

@@ -5,12 +5,12 @@ use crate::langs;
 use crate::listen::{self, Job, Sentence};
 use crate::media::Input;
 use crate::models::{manifest, Store};
+use crate::os;
 use crate::player::{self, Player};
 use crate::subtitles::{self, Cue};
 use crate::translate::{self, Batch, Command};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -117,14 +117,13 @@ impl Scratch {
         // What runs that were killed left behind
         for f in std::fs::read_dir(&base).into_iter().flatten().flatten() {
             let pid = f.file_name().to_str().and_then(|n| n.strip_prefix("legendar-")?.parse::<u32>().ok());
-            if pid.is_some_and(|p| Path::new("/proc/self").exists() && !Path::new(&format!("/proc/{p}")).exists()) {
+            if pid.is_some_and(|p| !os::alive(p)) {
                 let _ = std::fs::remove_dir_all(f.path());
             }
         }
         let dir = base.join(format!("legendar-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        // Ours only: whoever reaches the socket inside controls the player.
-        std::fs::DirBuilder::new().mode(0o700).create(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        os::private_dir(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
         Ok(Self(dir))
     }
 }
@@ -411,8 +410,9 @@ impl App {
             }
             ["open"] => {
                 let tx = self.tx.clone();
+                let window = self.player.as_ref().and_then(|p| p.get("window-id").as_i64());
                 std::thread::spawn(move || {
-                    let d = rfd::FileDialog::new().add_filter("Video, audio", EXTENSIONS).add_filter("*", &["*"]);
+                    let d = os::dialog(window).add_filter("Video, audio", EXTENSIONS).add_filter("*", &["*"]);
                     if let Some(files) = d.pick_files() {
                         let _ = tx.send(Msg::Picked(files));
                     }
@@ -767,9 +767,9 @@ impl App {
         } else {
             let title =
                 self.player.as_ref().and_then(|p| p.get("media-title").as_str().map(String::from)).unwrap_or_else(|| "video".into());
-            (crate::config::user_dir("DOWNLOAD").context("no home directory")?, title)
+            (os::place(os::Place::Downloads).context("no home directory")?, title)
         };
-        let stem: String = stem.chars().map(|c| if c == '/' || c.is_control() { '-' } else { c }).take(120).collect();
+        let stem: String = stem.chars().map(|c| if os::forbidden(c) || c.is_control() { '-' } else { c }).take(120).collect();
         // Never over a file that is already there.
         let names = std::iter::once(format!("{stem}.{target}.srt")).chain((2..100).map(|n| format!("{stem}.{target}.{n}.srt")));
         let path = names.map(|n| dir.join(n)).find(|p| !p.exists()).context("too many copies")?;

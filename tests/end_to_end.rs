@@ -2,10 +2,13 @@
 //! `cargo test --release -- --ignored`
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+
+#[path = "../src/os/mod.rs"]
+#[allow(dead_code)]
+mod os;
 
 const VOICE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fr.mkv");
 
@@ -46,10 +49,10 @@ fn hears_french_and_translates_it() {
 fn plays_with_subtitles() {
     let home = home("play");
     let mut child = legendar(&home).args(["--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();
-    let socket = home.join(format!("legendar-{}/mpv.sock", child.id()));
+    let socket = os::endpoint(&home.join(format!("legendar-{}", child.id())));
     let deadline = Instant::now() + Duration::from_secs(90);
     let stream = loop {
-        match UnixStream::connect(&socket) {
+        match os::connect(&socket) {
             Ok(s) => break s,
             Err(e) => assert!(Instant::now() < deadline && child.try_wait().unwrap().is_none(), "no player: {e}"),
         }
@@ -78,6 +81,6 @@ fn plays_with_subtitles() {
     assert!(shown.contains("accident"), "{shown}");
     writeln!(to, "{}", json!({ "command": ["quit"] })).unwrap();
     assert!(child.wait().unwrap().success());
-    assert!(!socket.exists(), "temporary files left behind");
+    assert!(!home.join(format!("legendar-{}", child.id())).exists(), "temporary files left behind");
     std::fs::remove_dir_all(home).unwrap();
 }

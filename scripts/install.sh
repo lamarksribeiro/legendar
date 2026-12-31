@@ -37,4 +37,4 @@ for need in mpv ffmpeg; do
     command -v "$need" >/dev/null || echo "Missing: $need. Install it with your package manager."
 done
 command -v yt-dlp >/dev/null || echo "Optional: yt-dlp, to open video pages such as YouTube."
-case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Add $prefix/bin to your PATH to run “legendar” from a terminal." ;; esac
+case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Add $prefix/bin to your PATH to run legendar from a terminal." ;; esac

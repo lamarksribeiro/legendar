@@ -83,12 +83,8 @@ pub struct Store {
 
 impl Store {
     pub fn open() -> Result<Self> {
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-        let data = match data {
-            Some(d) => d,
-            None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?).join(".local/share"),
-        };
-        Ok(Self { dir: data.join("legendar/models") })
+        let data = crate::config::data_dir().context("no home directory")?;
+        Ok(Self { dir: data.join("models") })
     }
 
     // The hash in the name makes a new model version a new file instead of a stale one.

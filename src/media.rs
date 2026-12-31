@@ -3,9 +3,10 @@
 //! For HLS it takes the lightest variant (the player keeps showing the best one) and fetches segments in parallel.
 use crate::langs;
 use crate::models::{agent, RETRIES};
+use crate::os;
 use anyhow::{bail, Context, Result};
 use std::io::{Read, Write};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use url::Url;
@@ -77,7 +78,7 @@ pub fn open(i: &Input) -> Result<Audio> {
     };
     // In surround sound the dialogue is in the centre channel; music and effects are mostly elsewhere.
     let mono = if channels == 6 || channels == 8 { "pan=mono|c0=FC" } else { "aformat=channel_layouts=mono" };
-    let mut child = Command::new("ffmpeg")
+    let mut child = os::command("ffmpeg")
         .args(["-v", "error", "-nostdin", "-i", &from, "-map", &map, "-vn", "-sn", "-dn", "-af"])
         // `async` fills gaps with silence, so a hole in the stream does not shift every later subtitle.
         .arg(format!("{mono},aresample={RATE}:async=1:first_pts=0"))
@@ -107,7 +108,7 @@ pub fn open(i: &Input) -> Result<Audio> {
 }
 
 fn extract(page: &str) -> Result<String> {
-    let o = Command::new("yt-dlp")
+    let o = os::command("yt-dlp")
         .args(["--no-playlist", "--no-warnings", "-f", "ba/b", "-g", "--", page])
         .stdin(Stdio::null())
         .output()
@@ -117,7 +118,7 @@ fn extract(page: &str) -> Result<String> {
 }
 
 fn channels(from: &str, stdin: Option<&[u8]>) -> u64 {
-    let p = Command::new("ffprobe")
+    let p = os::command("ffprobe")
         .args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", "-i", from])
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

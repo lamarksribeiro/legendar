@@ -163,7 +163,7 @@ pub fn same(a: &str, b: &str) -> bool {
 }
 
 pub fn locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_default()
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_else(crate::os::locale)
 }
 
 #[cfg(test)]

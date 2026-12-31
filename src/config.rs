@@ -1,4 +1,5 @@
 //! What is remembered between runs.
+use crate::os::{self, Place};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -17,24 +18,21 @@ impl Default for Config {
 }
 
 pub fn dir() -> Option<PathBuf> {
-    base("XDG_CONFIG_HOME", ".config")
+    base("XDG_CONFIG_HOME", Place::Config)
 }
 
 /// Where each video stopped.
 pub fn state_dir() -> Option<PathBuf> {
-    base("XDG_STATE_HOME", ".local/state")
+    base("XDG_STATE_HOME", Place::State)
 }
 
-fn base(variable: &str, default: &str) -> Option<PathBuf> {
+pub fn data_dir() -> Option<PathBuf> {
+    base("XDG_DATA_HOME", Place::Data)
+}
+
+fn base(variable: &str, place: Place) -> Option<PathBuf> {
     let set = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
-    set.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(default))).map(|d| d.join("legendar"))
-}
-
-/// A folder such as DOWNLOAD or PICTURES, in the user's language; the home directory when there is none.
-pub fn user_dir(kind: &str) -> Option<PathBuf> {
-    let asked = std::process::Command::new("xdg-user-dir").arg(kind).output().ok();
-    let asked = asked.map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())).filter(|p| p.is_dir());
-    asked.or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+    set.or_else(|| os::place(place)).map(|d| d.join("legendar"))
 }
 
 impl Config {
