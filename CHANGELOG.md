@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org).
 
-## [0.1.0] - 2026-12-30
+## [1.0.0] - 2026-12-30
 
 First version, for Windows and Linux.
 

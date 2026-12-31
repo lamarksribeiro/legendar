@@ -1,6 +1,6 @@
 # Arch Linux package. Build with: cd packaging/arch && makepkg -si
 pkgname=legendar
-pkgver=0.1.0
+pkgver=1.0.0
 pkgrel=1
 pkgdesc='Video player that writes and translates subtitles in real time, entirely on your machine'
 arch=('x86_64')
