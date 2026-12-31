@@ -37,7 +37,17 @@ Open a film, a clip or a link. Legendar listens ahead of what you are watching, 
 
 ## Install
 
-Legendar runs on **Linux x86-64**, on Wayland and X11. It needs `mpv` and `ffmpeg`; `yt-dlp` is optional.
+Legendar runs on **Windows 10 and 11** and on **Linux**, on 64-bit x86 processors.
+
+### Windows
+
+Download `Legendar-Setup` from the [latest release](https://github.com/lamarksribeiro/legendar/releases/latest) and open it. Everything it needs comes along, and it does not ask for an administrator.
+
+The installer is not signed yet, so Windows may show “Windows protected your PC” when it comes from a browser: choose *More info*, then *Run anyway*. The `.sha256` file next to it lets you check the download first.
+
+### Linux
+
+It runs on Wayland and X11, and needs `mpv` and `ffmpeg`; `yt-dlp` is optional.
 
 ```sh
 # 1. Arch                      # Debian, Ubuntu                 # Fedora (RPM Fusion for the full ffmpeg)
@@ -112,7 +122,7 @@ On a stream it also depends on the server: the audio is fetched ahead of the pic
 
 ## Limitations
 
-- Linux only for now. The core is portable; the window integration and the packages are not there yet.
+- No macOS version yet.
 - Live broadcasts are not supported: Legendar needs to hear a little into the future.
 - The audio is always heard from the beginning, so jumping far ahead right after opening a long stream may show nothing for a while.
 - Videos with DRM (Netflix, Prime Video, Disney+…) cannot be opened.
@@ -121,7 +131,7 @@ On a stream it also depends on the server: the audio is fetched ahead of the pic
 
 ## Configuration
 
-Legendar uses mpv underneath, with its own settings and interface, and leaves your mpv configuration alone. To change something, put [mpv options](https://mpv.io/manual/stable/#options) in `~/.config/legendar/mpv.conf`:
+Legendar uses mpv underneath, with its own settings and interface, and leaves your mpv configuration alone. To change something, put [mpv options](https://mpv.io/manual/stable/#options) in `~/.config/legendar/mpv.conf`, or `%APPDATA%\legendar\mpv.conf` on Windows:
 
 ```ini
 sub-font=Inter
@@ -131,11 +141,11 @@ hwdec=no
 
 For a single run, add them after `--`: `legendar film.mkv -- --fullscreen`.
 
-Models are kept in `~/.local/share/legendar/models` and can be deleted at any time.
+Models are kept in `~/.local/share/legendar/models`, or `%LOCALAPPDATA%\legendar\models` on Windows, and can be deleted at any time.
 
 ## Build from source
 
-You need a recent stable [Rust](https://rustup.rs), a C++ compiler, CMake and the Wayland development files (`libwayland-dev` on Debian and Ubuntu).
+You need a recent stable [Rust](https://rustup.rs), a C++ compiler, CMake 3.24 or newer, Make and the Wayland development files (`libwayland-dev` on Debian and Ubuntu).
 
 ```sh
 git clone https://github.com/lamarksribeiro/legendar
@@ -143,6 +153,8 @@ cd legendar
 cargo build --release      # the first build compiles the translation engine and takes several minutes
 ./scripts/install.sh
 ```
+
+On Windows, with Visual Studio (C++ and CMake), 7-Zip and Inno Setup 6, `packaging\windows\build.ps1` builds the program and its installer in `dist`.
 
 [How it works](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 

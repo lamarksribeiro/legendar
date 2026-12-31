@@ -32,4 +32,14 @@ Addresses, versions and checksums are in [`models.json`](models.json).
 
 ## Run as separate programs
 
-[mpv](https://mpv.io), [FFmpeg](https://ffmpeg.org) and, when installed, [yt-dlp](https://github.com/yt-dlp/yt-dlp). They are not distributed with Legendar.
+[mpv](https://mpv.io), [FFmpeg](https://ffmpeg.org) and, when installed, [yt-dlp](https://github.com/yt-dlp/yt-dlp). On Linux they come from your distribution.
+
+The Windows installer brings them in `bin`, as published by their projects. They stay separate programs under their own licenses; the text of the GPL is in `bin\LICENSE`.
+
+| Program | License | Source code | Changes |
+|---|---|---|---|
+| mpv 0.42.0, [official build](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) | GPL-2.0-or-later | [mpv v0.42.0](https://github.com/mpv-player/mpv/tree/v0.42.0) | icon and description of the `.exe` |
+| FFmpeg 9.1 essentials, [built by Gyan Doshi](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) | GPL-3.0-or-later | [FFmpeg 9.1](https://github.com/FFmpeg/FFmpeg/tree/n9.1); libraries listed by the builder | none |
+| yt-dlp 2026.12.12, [official build](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) | Unlicense; the `.exe` as a whole, GPL-3.0-or-later | [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12) | none |
+
+Versions and checksums are in [`packaging/windows/build.ps1`](packaging/windows/build.ps1).

@@ -13,6 +13,8 @@ $dir = 'dist\Store'
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 Copy-Item -Recurse dist\Legendar $dir
 Copy-Item -Recurse packaging\windows\store\images $dir
+# The Store asks for permission from the services whose content an app shows, so its version opens files and direct links only.
+Remove-Item $dir\bin\yt-dlp.exe
 $xml = Get-Content -Raw packaging\windows\store\AppxManifest.xml
 foreach ($v in @{ NAME = $Name; PUBLISHER = $Publisher; DISPLAY = $Display; VERSION = $version }.GetEnumerator()) {
     $xml = $xml.Replace("@$($v.Key)@", [Security.SecurityElement]::Escape($v.Value))

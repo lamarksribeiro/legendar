@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [0.1.0] - 2026-12-30
 
-First version.
+First version, for Windows and Linux.
 
 - Subtitles written and translated ahead of playback, on the CPU, in 36 languages.
 - Automatic detection of the spoken language, among 72.
@@ -12,4 +12,5 @@ First version.
 - Minimalist interface in English, Portuguese and Spanish.
 - Uses the subtitles of the video when they are in the chosen language.
 - Saves `.srt` files from the player or with `--export`.
+- Windows installer with everything it needs, for one user and without an administrator.
 - Works around an mpv 0.42 and NVIDIA bug on Wayland that closed the player when the first video was opened from the start screen.

@@ -27,7 +27,17 @@ Abra um filme, um clipe ou um link. O Legendar ouve adiante do ponto em que voc�
 
 ## Instalação
 
-O Legendar roda em **Linux x86-64**, em Wayland e X11. Precisa de `mpv` e `ffmpeg`; o `yt-dlp` é opcional.
+O Legendar roda em **Windows 10 e 11** e em **Linux**, em processadores x86 de 64 bits.
+
+### Windows
+
+Baixe o `Legendar-Setup` da [última versão](https://github.com/lamarksribeiro/legendar/releases/latest) e abra. Tudo de que ele precisa vem junto, e não pede administrador.
+
+O instalador ainda não é assinado. Por isso, quando vem do navegador, o Windows pode mostrar “O Windows protegeu o computador”: escolha *Mais informações* e depois *Executar assim mesmo*. O arquivo `.sha256` ao lado serve para conferir o download antes.
+
+### Linux
+
+Roda em Wayland e X11, e precisa de `mpv` e `ffmpeg`; o `yt-dlp` é opcional.
 
 ```sh
 # 1. Arch                      # Debian, Ubuntu                 # Fedora (RPM Fusion para o ffmpeg completo)
@@ -75,7 +85,7 @@ Boa para acompanhar um filme, não para substituir um tradutor. Espere erros em 
 
 ## Limitações
 
-- Só Linux, por enquanto.
+- Ainda não há versão para macOS.
 - Transmissões ao vivo não são suportadas: o Legendar precisa ouvir um pouco do futuro.
 - O áudio é sempre ouvido desde o começo; pular bem adiante logo depois de abrir uma transmissão longa pode deixar um tempo sem legenda.
 - Vídeos com DRM (Netflix, Prime Video, Disney+…) não abrem.

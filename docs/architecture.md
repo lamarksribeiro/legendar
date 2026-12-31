@@ -27,6 +27,7 @@ flowchart LR
 | `src/subtitles.rs` | Breaks sentences into cues of up to 2 lines and 42 columns and writes the `.srt` |
 | `src/models.rs` | `models.json`, downloads and checksums |
 | `src/player.rs` | Starts mpv and speaks its IPC protocol |
+| `src/os/` | What Windows and Linux do differently: the channel to mpv, folders, child processes, the file dialog |
 | `src/langs.rs`, `src/config.rs` | Languages; preferences and folders |
 | `assets/ui/` | The interface, the keys and mpv's settings, compiled into the program |
 
