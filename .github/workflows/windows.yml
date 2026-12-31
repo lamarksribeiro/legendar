@@ -39,10 +39,11 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           packaging/windows/build.ps1
+          packaging/windows/store/store.ps1
       - uses: actions/upload-artifact@v7
         with:
           name: legendar-windows
-          path: dist/Legendar-Setup-*
+          path: dist/Legendar-*
       - name: Install, use, look and uninstall
         run: packaging/windows/try.ps1
       - uses: actions/upload-artifact@v7

@@ -9,14 +9,14 @@ $dist = 'dist\Legendar'
 
 # Other people's programs that go along: fixed versions, checked. Licences and sources: THIRD_PARTY.md.
 $programs = @(
+    @{ url = 'https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe'
+       sha256 = '3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a'; take = @() }
     @{ url = 'https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-pc-windows-msvc.zip'
        sha256 = '8dd69cbab079086765fa5d873c09513b2834b85d146c1301718a757e8c0595ef'; take = 'mpv.exe', 'vulkan-1.dll' }
     @{ url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z'
        sha256 = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'; take = 'ffmpeg.exe', 'ffprobe.exe' }
     @{ url = 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe'
        sha256 = '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6'; take = 'yt-dlp.exe' }
-    @{ url = 'https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe'
-       sha256 = '3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a'; take = @() }
 )
 New-Item -Force -ItemType Directory $cache, "$cache\bin" | Out-Null
 foreach ($p in $programs) {

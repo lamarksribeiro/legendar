@@ -3,3 +3,5 @@
 *.mkv binary
 *.jpg binary
 *.png binary
+vendor/** linguist-vendored
+models.json linguist-generated
