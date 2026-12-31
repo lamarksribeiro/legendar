@@ -32,6 +32,11 @@ jobs:
         with:
           name: legendar-windows
           path: windows
+      - name: A fixed name, so releases/latest/download always works
+        run: |
+          mv windows/Legendar-Setup-*.exe Legendar-Setup.exe
+          test "$(cut -d' ' -f1 windows/Legendar-Setup-*.sha256)" = "$(sha256sum Legendar-Setup.exe | cut -d' ' -f1)"
+          sha256sum Legendar-Setup.exe > Legendar-Setup.exe.sha256
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" legendar-x86_64-linux.tar.gz* windows/Legendar-Setup-* --title "Legendar ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" legendar-x86_64-linux.tar.gz* Legendar-Setup.exe* --title "Legendar ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

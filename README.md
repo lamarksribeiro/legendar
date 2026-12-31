@@ -41,7 +41,7 @@ Legendar runs on **Windows 10 and 11** and on **Linux**, on 64-bit x86 processor
 
 ### Windows
 
-Download `Legendar-Setup` from the [latest release](https://github.com/lamarksribeiro/legendar/releases/latest) and open it. Everything it needs comes along, and it does not ask for an administrator.
+Download [Legendar-Setup.exe](https://github.com/lamarksribeiro/legendar/releases/latest/download/Legendar-Setup.exe) and open it. Everything it needs comes along, and it does not ask for an administrator.
 
 The installer is not signed yet, so Windows may show “Windows protected your PC” when it comes from a browser: choose *More info*, then *Run anyway*. The `.sha256` file next to it lets you check the download first.
 
