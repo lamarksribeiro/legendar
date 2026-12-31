@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::process::{Child, ChildStdout, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
+use ureq::ResponseExt;
 use url::Url;
 
 pub const RATE: usize = 16_000;
@@ -133,14 +134,15 @@ fn channels(from: &str, stdin: Option<&[u8]>) -> u64 {
 }
 
 fn get(u: &str) -> Result<(Url, Vec<u8>)> {
+    let u = Url::parse(u)?; // escapes what the client refuses, such as spaces and accents
     let mut last = String::new();
     for wait in RETRIES {
         thread::sleep(wait);
-        match agent().get(u).call() {
+        match agent().get(u.as_str()).call() {
             Ok(r) => {
-                let at = Url::parse(r.get_url())?;
+                let at = Url::parse(&r.get_uri().to_string())?;
                 let mut v = Vec::new();
-                match r.into_reader().read_to_end(&mut v) {
+                match r.into_body().into_reader().read_to_end(&mut v) {
                     Ok(_) => return Ok((at, v)),
                     Err(e) => last = e.to_string(),
                 }
@@ -263,6 +265,38 @@ mod tests {
         assert_eq!(attr(l, "URI"), Some("x.m3u8"));
         assert_eq!(attr(l, "DEFAULT"), Some("YES"));
         assert_eq!(attr(l, "NOPE"), None);
+    }
+
+    /// Addresses as people paste them: spaces, accents, a password. And relative links count from where a redirect ends.
+    #[test]
+    fn follows_real_world_addresses() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = server.local_addr().unwrap();
+        let asked = thread::spawn(move || {
+            let answers = [
+                "HTTP/1.1 302 Found\r\nLocation: /new/list.m3u8\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+            ];
+            answers.map(|answer| {
+                let (mut s, _) = server.accept().unwrap();
+                let (mut head, mut b) = (Vec::new(), [0]);
+                while !head.ends_with(b"\r\n\r\n") {
+                    s.read_exact(&mut b).unwrap();
+                    head.push(b[0]);
+                }
+                s.write_all(answer.as_bytes()).unwrap();
+                String::from_utf8(head).unwrap()
+            })
+        });
+        let (end, body) = get(&format!("http://me:secret@{at}/old/é list?a=|x")).unwrap();
+        assert_eq!(body, b"ok");
+        assert_eq!(end.join("a.ts").unwrap().as_str(), format!("http://me:secret@{at}/new/a.ts"));
+        let asked = asked.join().unwrap();
+        assert!(asked[0].starts_with("GET /old/%C3%A9%20list?a=|x HTTP/1.1\r\n"), "{}", asked[0]);
+        assert!(asked[1].starts_with("GET /new/list.m3u8 HTTP/1.1\r\n"), "{}", asked[1]);
+        for a in &asked {
+            assert!(a.to_lowercase().contains("\r\nauthorization: basic bwu6c2vjcmv0\r\n"), "{a}");
+        }
     }
 
     #[test]

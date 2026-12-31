@@ -177,7 +177,7 @@ fn clean(dir: &Path) {
 }
 
 fn fetch_once(r: &Remote, tmp: &Path, on: &mut dyn FnMut(u64) -> bool) -> Result<()> {
-    let body = agent().get(&r.url).call()?.into_reader();
+    let body = agent().get(&r.url).call()?.into_body().into_reader();
     let mut src = Hashing { inner: body, hash: Sha256::new(), read: 0, on };
     let mut out = io::BufWriter::new(File::create(tmp)?);
     if r.url.ends_with(".gz") {
@@ -201,12 +201,14 @@ pub fn agent() -> &'static ureq::Agent {
     static A: OnceLock<ureq::Agent> = OnceLock::new();
     A.get_or_init(|| {
         let s = Duration::from_secs;
-        ureq::AgentBuilder::new()
-            .timeout_connect(s(10))
-            .timeout_read(s(20))
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(s(15))) // every address of the server, and TLS
+            .timeout_per_read(Some(s(20)))
+            .max_idle_connections(16)
             .max_idle_connections_per_host(8)
             .user_agent(concat!("legendar/", env!("CARGO_PKG_VERSION")))
             .build()
+            .new_agent()
     })
 }
 
