@@ -1,9 +1,9 @@
 # Packs dist\Legendar (made by build.ps1) for the Microsoft Store, which signs it.
-# The three values are in Partner Center, under Product identity.
+# The three values come from Partner Center, Product identity. They are public: every installed app shows them.
 param(
-    [string] $Name = 'Legendar',
-    [string] $Publisher = 'CN=Legendar',
-    [string] $Display = 'Legendar'
+    [string] $Name = 'FractaApps.Legendar',
+    [string] $Publisher = 'CN=23AF6D99-192D-4B88-9479-8D9E5353A6EA',
+    [string] $Display = 'Fracta Apps'
 )
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\..\..\.."
