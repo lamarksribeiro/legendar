@@ -31,7 +31,7 @@ if (-not $child.WaitForExit(10000)) { throw 'did not close with its window' }
 $video = "$env:TEMP\demo.mp4"
 & "$app\bin\ffmpeg.exe" -v error -y -f lavfi -i 'testsrc2=s=1280x720:r=25' -i tests\data\fr.mkv -map 0:v -map 1:a -shortest -c:v libx264 -preset ultrafast -c:a aac $video
 $child = Start-Process -PassThru "$app\legendar.exe" '--to', 'pt-BR', "`"$video`"", '--', '--ao=null'
-foreach ($n in 1..4) { Start-Sleep 3; Picture "play$n" }
+foreach ($n in 1..5) { Start-Sleep 4; Picture "play$n" }
 Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Out-Host
 (Get-Process mpv).CloseMainWindow() | Out-Null
 if (-not $child.WaitForExit(10000)) { throw 'did not close with its window' }

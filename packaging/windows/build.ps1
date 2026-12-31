@@ -29,10 +29,11 @@ foreach ($p in $programs) {
         if (Test-Path "$cache\bin\$t") { continue }
         7z e -y "-o$cache\bin" $file $t -r | Out-Null
         if ($LASTEXITCODE -or -not (Test-Path "$cache\bin\$t")) { throw "$t is not in $file" }
-        # The taskbar shows the icon of mpv's window.
+        # The window and the taskbar show mpv's icon.
         if ($t -eq 'mpv.exe') {
-            & "$cache\rcedit-x64.exe" "$cache\bin\mpv.exe" --set-icon assets\icons\legendar.ico --set-version-string FileDescription 'Legendar (mpv)'
+            & "$cache\rcedit-x64.exe" "$cache\bin\mpv.exe" --set-version-string FileDescription 'Legendar (mpv)'
             if ($LASTEXITCODE) { throw 'rcedit failed' }
+            & "$PSScriptRoot\icon.ps1" "$cache\bin\mpv.exe" assets\icons\legendar.ico IDI_ICON1
         }
     }
 }
