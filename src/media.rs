@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::process::{Child, ChildStdout, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 use ureq::ResponseExt;
 use url::Url;
 
@@ -21,6 +22,8 @@ pub struct Input {
     pub url: String,
     /// The page a site extractor (yt-dlp) has to resolve, instead of `url`.
     pub page: Option<String>,
+    /// The page's audio, when the player's own extractor already found it: saves asking the site again.
+    pub found: Option<String>,
     /// Index of the audio stream in the file; `None`: the first.
     pub stream: Option<u64>,
     pub channels: Option<u64>,
@@ -32,11 +35,18 @@ pub struct Input {
 pub struct Audio {
     child: Child,
     out: ChildStdout,
+    started: bool,
 }
 
 impl Read for Audio {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.out.read(buf)
+        let n = self.out.read(buf)?;
+        // No sound at all because ffmpeg failed is not the same as nobody speaking.
+        if n == 0 && !buf.is_empty() && !self.started && !self.child.wait()?.success() {
+            return Err(std::io::Error::other("could not open the audio"));
+        }
+        self.started |= n > 0;
+        Ok(n)
     }
 }
 
@@ -54,7 +64,10 @@ enum Source {
 
 pub fn open(i: &Input) -> Result<Audio> {
     let url = match &i.page {
-        Some(p) => extract(p)?,
+        Some(p) => match &i.found {
+            Some(u) if opens(u, PATIENCE) => u.clone(),
+            _ => extract(p)?,
+        },
         None => i.url.clone(),
     };
     let (feed, from, map, channels) = match resolve(&url, i.tag.as_deref())? {
@@ -105,10 +118,45 @@ pub fn open(i: &Input) -> Result<Audio> {
         });
     }
     let out = child.stdout.take().context("ffmpeg stdout")?;
-    Ok(Audio { child, out })
+    Ok(Audio { child, out, started: false })
+}
+
+/// How long a site may refuse an address it has just given out. YouTube does it for up to 5 seconds.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// False if the site still answers “forbidden” in the end. Any other trouble is left for ffmpeg to find.
+fn opens(url: &str, patience: Duration) -> bool {
+    let start = Instant::now();
+    loop {
+        match agent().get(url).header("Range", "bytes=0-0").call() {
+            Err(ureq::Error::StatusCode(403)) if start.elapsed() < patience => thread::sleep(Duration::from_millis(400)),
+            r => return !matches!(r, Err(ureq::Error::StatusCode(403))),
+        }
+    }
 }
 
 fn extract(page: &str) -> Result<String> {
+    for _ in 0..2 {
+        let url = ask_site(page)?;
+        if opens(&url, PATIENCE) {
+            return Ok(url);
+        }
+    }
+    bail!("the site refused the audio")
+}
+
+/// The audio in what yt-dlp told the player (`--dump-single-json`), if it is a single video.
+pub fn found(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let sound = |f: &&serde_json::Value| f["acodec"].as_str().is_some_and(|c| c != "none");
+    let f = match v["requested_formats"].as_array() {
+        Some(l) => l.iter().find(sound)?,
+        None => Some(&v).filter(sound)?,
+    };
+    f["url"].as_str().filter(|u| u.starts_with("http")).map(String::from)
+}
+
+fn ask_site(page: &str) -> Result<String> {
     let o = os::command("yt-dlp")
         .args(["--no-playlist", "--no-warnings", "-f", "ba/b", "-g", "--", page])
         .stdin(Stdio::null())
@@ -297,6 +345,45 @@ mod tests {
         for a in &asked {
             assert!(a.to_lowercase().contains("\r\nauthorization: basic bwu6c2vjcmv0\r\n"), "{a}");
         }
+    }
+
+    /// Answers each connection with the next status, and counts them.
+    fn server(answers: &'static [&'static str]) -> (String, thread::JoinHandle<usize>) {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}/a", server.local_addr().unwrap());
+        let served = thread::spawn(move || {
+            for status in answers {
+                let (mut s, _) = server.accept().unwrap();
+                let (mut head, mut b) = (Vec::new(), [0]);
+                while !head.ends_with(b"\r\n\r\n") {
+                    s.read_exact(&mut b).unwrap();
+                    head.push(b[0]);
+                }
+                write!(s, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            }
+            answers.len()
+        });
+        (at, served)
+    }
+
+    #[test]
+    fn waits_for_the_site_to_allow_the_address() {
+        let (at, served) = server(&["403 Forbidden", "403 Forbidden", "206 Partial Content"]);
+        assert!(opens(&at, PATIENCE));
+        assert_eq!(served.join().unwrap(), 3);
+        let (at, _) = server(&["403 Forbidden"]);
+        assert!(!opens(&at, Duration::ZERO));
+        let (at, _) = server(&["404 Not Found"]);
+        assert!(opens(&at, PATIENCE), "only a refusal is worth asking the site again");
+    }
+
+    #[test]
+    fn takes_the_audio_the_player_found() {
+        let two = r#"{"requested_formats":[{"acodec":"none","url":"https://v"},{"acodec":"opus","url":"https://a"}]}"#;
+        assert_eq!(found(two).as_deref(), Some("https://a"));
+        assert_eq!(found(r#"{"acodec":"aac","url":"https://both"}"#).as_deref(), Some("https://both"));
+        assert_eq!(found(r#"{"_type":"playlist","entries":[]}"#), None);
+        assert_eq!(found(""), None);
     }
 
     #[test]

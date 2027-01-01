@@ -3,7 +3,7 @@
 use crate::config::Config;
 use crate::langs;
 use crate::listen::{self, Job, Sentence};
-use crate::media::Input;
+use crate::media::{self, Input};
 use crate::models::{manifest, Store};
 use crate::os;
 use crate::player::{self, Player};
@@ -340,16 +340,17 @@ impl App {
         let channels = track["demux-channel-count"].as_u64();
         let tag = track["lang"].as_str().map(String::from);
         if let Some(f) = track["external-filename"].as_str() {
-            return Some(Input { url: f.into(), page: None, stream, channels, tag });
+            return Some(Input { url: f.into(), stream, channels, tag, ..Default::default() });
         }
         let path = p.get("path").as_str()?.to_string();
         let opened = p.get("stream-open-filename").as_str().unwrap_or(&path).to_string();
         // A page such as a YouTube video, whose address mpv had yt-dlp turn into one for the media.
-        let asked = !p.get("user-data/mpv/ytdl/json-subprocess-result").is_null();
-        let page = (asked && opened != path && path.contains("://")).then(|| path.clone());
+        let told = p.get("user-data/mpv/ytdl/json-subprocess-result");
+        let page = (!told.is_null() && opened != path && path.contains("://")).then(|| path.clone());
+        let found = page.as_ref().and_then(|_| media::found(told["stdout"].as_str()?));
         // mpv may also rewrite a plain address into an internal playlist (`edl://`), of no use to anyone else.
         let url = if opened.starts_with("edl://") { path } else { opened };
-        Some(Input { url, page, stream, channels, tag })
+        Some(Input { url, page, found, stream, channels, tag })
     }
 
     fn on_audio_track(&mut self) {

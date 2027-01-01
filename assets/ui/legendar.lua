@@ -19,6 +19,7 @@ local WORDS = {
         detect = 'Listening for the language', work = 'Writing subtitles', download = 'Downloading language model',
         play_now = 'Space to play now', silent = 'No speech found', original = 'No translation from %s yet: showing the original',
         saved = 'Saved to %s', no_link = 'There is no link in the clipboard', failed = 'Subtitles failed: %s',
+        opening = 'Opening the link', cannot_open_link = 'Could not open this link. Video pages need an up-to-date yt-dlp',
         cannot_open = 'Could not open this video', shot = 'Screenshot saved', none = 'No subtitles to save yet', normal = 'Normal',
     },
     pt = {
@@ -30,6 +31,7 @@ local WORDS = {
         detect = 'Identificando o idioma', work = 'Escrevendo as legendas', download = 'Baixando modelo do idioma',
         play_now = 'Espaço para assistir já', silent = 'Nenhuma fala encontrada', original = 'Ainda não há tradução de %s: mostrando o original',
         saved = 'Salvo em %s', no_link = 'Não há um link na área de transferência', failed = 'Falha nas legendas: %s',
+        opening = 'Abrindo o link', cannot_open_link = 'Não foi possível abrir este link. Páginas de vídeo precisam do yt-dlp atualizado',
         cannot_open = 'Não foi possível abrir este vídeo', shot = 'Imagem salva', none = 'Ainda não há legendas para salvar', normal = 'Normal',
     },
     es = {
@@ -41,6 +43,7 @@ local WORDS = {
         detect = 'Identificando el idioma', work = 'Escribiendo los subtítulos', download = 'Descargando modelo del idioma',
         play_now = 'Espacio para ver ya', silent = 'No se encontró voz', original = 'Aún no hay traducción de %s: se muestra el original',
         saved = 'Guardado en %s', no_link = 'No hay un enlace en el portapapeles', failed = 'Fallaron los subtítulos: %s',
+        opening = 'Abriendo el enlace', cannot_open_link = 'No se pudo abrir este enlace. Las páginas de video necesitan yt-dlp actualizado',
         cannot_open = 'No se pudo abrir este video', shot = 'Captura guardada', none = 'Aún no hay subtítulos que guardar', normal = 'Normal',
     },
 }
@@ -107,6 +110,7 @@ local alpha = 0
 local zones, held = {}, nil
 local menu, toast = nil, nil
 local raised = false
+local opening = false -- a link, until it plays or fails
 
 local overlay = mp.create_osd_overlay('ass-events')
 overlay.z = 10
@@ -524,7 +528,9 @@ end
 -- What the subtitles are up to, while there is something to wait for
 local function draw_status()
     local label
-    if engine.phase == 'download' then
+    if opening then
+        label = T.opening
+    elseif engine.phase == 'download' then
         label = string.format('%s  %d%%', T.download, engine.download or 0)
     elseif engine.phase == 'detect' then
         label = T.detect
@@ -533,12 +539,12 @@ local function draw_status()
     else
         return
     end
-    local hint = engine.holding and T.play_now or nil
+    local hint = not opening and engine.holding and T.play_now or nil
     local w = 38 + width(label, 15) + (hint and width(hint, 13) + 22 or 0) + 16
     local x1, y0 = W - 24, 22
     local x0 = x1 - w
     box(x0, y0, x1, y0 + 36, 18, PANEL, 0.94)
-    if engine.phase == 'download' then
+    if not opening and engine.phase == 'download' then
         box(x0 + 18, y0 + 31, x1 - 18, y0 + 32.5, 0.7, 'FFFFFF', 0.12)
         box(x0 + 18, y0 + 31, x0 + 18 + (w - 36) * (engine.download or 0) / 100, y0 + 32.5, 0.7, ACCENT, 1)
     end
@@ -672,7 +678,7 @@ local function tick()
     end
     last = now
     draw()
-    local busy = moving or toast or engine.phase == 'download' or engine.phase == 'detect' or engine.holding
+    local busy = moving or toast or opening or engine.phase == 'download' or engine.phase == 'detect' or engine.holding
     -- One more look when the mouse has been still for long enough
     local wait = busy and 1 / 40 or alpha > 0 and 0.25 or nil
     timer = wait and mp.add_timeout(wait, function() timer = nil; tick() end) or nil
@@ -738,7 +744,12 @@ local function wheel(d)
 end
 
 -- Playlists are all called "master.m3u8": the folder says more.
+mp.register_event('start-file', function()
+    opening = mp.get_property('path', ''):find('^%a[%w+.-]*://') ~= nil
+    request()
+end)
 mp.register_event('file-loaded', function()
+    opening = false
     local url, name = mp.get_property('path', ''), mp.get_property('media-title', '')
     if not url:find('^https?://') or not (name:find('^%.') or name:lower():find('^[%w_-]*%.m3u8') or name:lower():find('^[%w_-]*%.mpd')) then return end
     local host, path = url:match('^https?://([^/?#]+)([^?#]*)')
@@ -880,7 +891,8 @@ on('paste', function()
 end)
 
 mp.register_event('end-file', function(e)
-    if e.reason == 'error' then announce(T.cannot_open, 5) end
+    if e.reason == 'error' then announce(opening and T.cannot_open_link or T.cannot_open, opening and 8 or 5) end
+    opening = false
 end)
 
 mp.set_property('background-color', '#0E0E10') -- not in mpv.conf: versions before 0.38 would refuse to start
