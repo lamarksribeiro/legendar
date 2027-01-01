@@ -1,4 +1,5 @@
-//! Reads a video's audio faster than it plays: 16 kHz mono PCM out of any file or URL.
+//! Reads a video's audio faster than it plays: 16 kHz PCM out of any file or URL, as recorded on the left channel and
+//! with the voice brought forward on the right one.
 //!
 //! For HLS it takes the lightest variant (the player keeps showing the best one) and fetches segments in parallel.
 use crate::langs;
@@ -7,7 +8,7 @@ use crate::os;
 use anyhow::{bail, Context, Result};
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdout, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use ureq::ResponseExt;
@@ -38,7 +39,7 @@ pub struct Found {
     pub language: Option<String>,
 }
 
-/// PCM s16le. Dropping it stops ffmpeg.
+/// PCM s16le, two channels. Dropping it stops ffmpeg.
 pub struct Audio {
     child: Child,
     out: ChildStdout,
@@ -100,12 +101,10 @@ pub fn open(i: &Input) -> Result<Audio> {
             (Some((head, rx)), "pipe:0".into(), "0:a:0".into(), n)
         }
     };
-    // In surround sound the dialogue is in the centre channel; music and effects are mostly elsewhere.
-    let mono = if channels == 6 || channels == 8 { "pan=mono|c0=FC" } else { "aformat=channel_layouts=mono" };
     let mut child = os::command("ffmpeg")
         .args(["-v", "error", "-nostdin", "-i", &from, "-map", &map, "-vn", "-sn", "-dn", "-af"])
         // `async` fills gaps with silence, so a hole in the stream does not shift every later subtitle.
-        .arg(format!("{mono},aresample={RATE}:async=1:first_pts=0"))
+        .arg(format!("aresample=async=1:first_pts=0,{},aresample={RATE}", two_ways(channels, can_enhance())))
         .args(["-f", "s16le", "pipe:1"])
         .stdin(if feed.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
@@ -129,6 +128,31 @@ pub fn open(i: &Input) -> Result<Audio> {
     }
     let out = child.stdout.take().context("ffmpeg stdout")?;
     Ok(Audio { child, out, started: false })
+}
+
+/// One sound in, two out: left as recorded, right with the voice brought forward.
+fn two_ways(channels: u64, enhance: bool) -> &'static str {
+    match (channels, enhance) {
+        // In surround sound the dialogue is in the centre channel; music and effects are mostly elsewhere.
+        (6 | 8, _) => "pan=stereo|c0=FC|c1=FC",
+        (_, false) => "aformat=channel_layouts=mono,pan=stereo|c0=c0|c1=c0",
+        // In stereo the voice is what both sides share. Every step says how many channels it takes: otherwise FFmpeg
+        // may join them before the filter, which then has nothing to compare.
+        (_, true) => concat!(
+            "aformat=channel_layouts=stereo,asplit[a][b];[a]pan=mono|c0=0.5*c0+0.5*c1[plain];",
+            "[b]dialoguenhance=original=0.5:enhance=1:voice=2,pan=mono|c0=FC[voice];",
+            "[plain][voice]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR"
+        ),
+    }
+}
+
+/// FFmpeg has the filter since 5.1; some distributions still have an older one.
+fn can_enhance() -> bool {
+    static C: OnceLock<bool> = OnceLock::new();
+    *C.get_or_init(|| {
+        let o = os::command("ffmpeg").args(["-hide_banner", "-h", "filter=dialoguenhance"]).stdin(Stdio::null()).output();
+        o.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("Filter dialoguenhance"))
+    })
 }
 
 /// How long a site may refuse an address it has just given out. YouTube does it for up to 5 seconds.
@@ -404,6 +428,32 @@ mod tests {
         assert!(!opens(&at, Duration::ZERO));
         let (at, _) = server(&["404 Not Found"]);
         assert!(opens(&at, PATIENCE), "only a refusal is worth asking the site again");
+    }
+
+    #[test]
+    #[ignore = "needs ffmpeg"]
+    fn brings_forward_what_both_sides_share() {
+        let file = std::env::temp_dir().join(format!("legendar-test-sides-{}.wav", std::process::id()));
+        let loudness = |right: i16| {
+            let tone = (0..RATE * 4).map(|i| ((i as f32 * 0.17).sin() * 8000.0) as i16);
+            let data: Vec<u8> = tone.flat_map(|s| [s, s * right]).flat_map(i16::to_le_bytes).collect();
+            let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0".to_vec();
+            wav.extend((RATE as u32).to_le_bytes());
+            wav.extend((RATE as u32 * 4).to_le_bytes());
+            wav.extend(b"\x04\0\x10\0data");
+            wav.extend((data.len() as u32).to_le_bytes());
+            wav.extend(data);
+            std::fs::write(&file, wav).unwrap();
+            let mut audio = open(&Input { url: file.to_str().unwrap().into(), ..Default::default() }).unwrap();
+            let _ = crate::listen::second(&mut audio).unwrap(); // the filter takes a moment to settle
+            let s = crate::listen::second(&mut audio).unwrap();
+            [s.plain, s.voice].map(|x| x.iter().map(|v| v.abs()).sum::<f32>() / x.len() as f32)
+        };
+        let [plain, voice] = loudness(1);
+        assert!(plain > 0.05 && voice > plain, "{plain} {voice}");
+        let [plain, voice] = loudness(0);
+        assert!(plain > 0.05 && voice < plain / 10.0, "{plain} {voice}");
+        std::fs::remove_file(file).unwrap();
     }
 
     #[test]

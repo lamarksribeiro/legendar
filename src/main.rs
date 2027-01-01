@@ -2,6 +2,7 @@
 mod app;
 mod config;
 mod langs;
+mod language;
 mod listen;
 mod media;
 mod models;

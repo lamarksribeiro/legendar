@@ -67,7 +67,7 @@ tar xf legendar-x86_64-linux.tar.gz
 
 To remove it: `./legendar-x86_64-linux/install.sh --uninstall`. For Arch there is also a [PKGBUILD](packaging/arch/PKGBUILD).
 
-The first time you use a language, its models are downloaded: about 35 MB to hear it and 240 to 340 MB to translate.
+The first time you use a language, its models are downloaded: about 35 MB to hear it and 240 to 340 MB to translate. When the language is hard to tell, as in many songs, one more model of 145 MB helps to find it out.
 
 ## Use
 

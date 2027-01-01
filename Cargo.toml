@@ -11,6 +11,7 @@ publish = false # installed from releases; TinyASR is not on crates.io
 [dependencies]
 anyhow = "1"
 ct2rs = { version = "0.12", default-features = false, features = ["dnnl", "openmp-runtime-comp", "sentencepiece"] }
+ct2rs-sys = { version = "0.12", default-features = false }
 flate2 = "1"
 rfd = { version = "0.16", default-features = false, features = ["xdg-portal", "async-std"] }
 sentencepiece = "0.14"

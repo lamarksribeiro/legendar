@@ -1,17 +1,18 @@
 //! From audio to timed sentences: finds out which language is spoken, then transcribes with that language's model.
+use crate::language;
 use crate::media::{self, Input, RATE};
 use crate::models::{manifest, Store};
 use anyhow::{anyhow, Context, Result};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tinyasr::{lid, Models, Transcription, Word, DEFAULT_BEAM};
+use tinyasr::{Models, Transcription, Word, DEFAULT_BEAM};
 
 /// The recognizer may hold up to this much audio (seconds) before it gives out a sentence.
 const HOLD: f64 = 20.0;
-/// Speech (seconds) that is enough to tell the language, and to settle for an unsure answer.
-const ENOUGH: usize = 8;
-const PLENTY: usize = 25;
+/// Where speech starts and ends, for the recognizer. Low enough for singing and for voices under music: what is not
+/// speech after all, it mostly leaves unwritten.
+const VOICE: (f32, f32) = (0.1, 0.05);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sentence {
@@ -58,9 +59,17 @@ pub fn run(store: &Store, job: Job, emit: &mut dyn FnMut(Event)) {
     }
 }
 
+/// The same sound twice.
+pub struct Sound {
+    /// As recorded: what tells languages apart best.
+    pub plain: Vec<f32>,
+    /// With the voice brought forward: what is easiest to write down.
+    pub voice: Vec<f32>,
+}
+
 /// One second of audio at a time; empty at the end.
-fn second(audio: &mut media::Audio) -> Result<Vec<f32>> {
-    let mut buf = vec![0u8; RATE * 2];
+pub fn second(audio: &mut media::Audio) -> Result<Sound> {
+    let mut buf = vec![0u8; RATE * 4];
     let mut n = 0;
     while n < buf.len() {
         match audio.read(&mut buf[n..])? {
@@ -68,7 +77,9 @@ fn second(audio: &mut media::Audio) -> Result<Vec<f32>> {
             k => n += k,
         }
     }
-    Ok(buf[..n].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect())
+    let value = |a, b| i16::from_le_bytes([a, b]) as f32 / 32768.0;
+    Ok(buf[..n].as_chunks::<4>().0.iter().map(|[a, b, c, d]| (value(*a, *b), value(*c, *d))).unzip())
+        .map(|(plain, voice)| Sound { plain, voice })
 }
 
 fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool> {
@@ -81,14 +92,12 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     let language = match job.language.clone().or_else(told) {
         Some(l) => l,
         None => {
-            let file = store.language_id(&mut |done, total| {
-                emit(Event::Download { done, total });
-                running()
-            })?;
-            emit(Event::Listening);
-            let mut id = lid::Model::from_file(file).map_err(anyhow::Error::msg)?;
-            id.set_vad(&std::fs::read(&vad)?).map_err(anyhow::Error::msg)?;
-            match identify(&id, &mut audio, &mut heard, &running)? {
+            let mut next = || {
+                let s = second(&mut audio)?;
+                heard.extend_from_slice(&s.voice);
+                Ok(s)
+            };
+            match language::identify(store, &vad, &mut next, &running, emit)? {
                 Some(l) => l,
                 None => return Ok(false),
             }
@@ -104,6 +113,7 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     emit(Event::Listening);
     let mut models = Models::load_file(file, vad).map_err(anyhow::Error::msg)?;
     models.set_threads(threads());
+    models.soften_vad(VOICE.0, VOICE.1);
     // Bundles name script variants ("zh-Hans", "zh-Hant"); the first is the most used one.
     let code = models.langs().into_iter().find(|c| crate::langs::base(c) == language).context("language missing in model")?.to_string();
     let mut asr = Transcription::new(&models, &code, DEFAULT_BEAM).map_err(anyhow::Error::msg)?;
@@ -120,7 +130,7 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
         let pcm = match early.next() {
             Some(c) => c,
             None => {
-                live = second(&mut audio)?;
+                live = second(&mut audio)?.voice;
                 &live
             }
         };
@@ -148,32 +158,6 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
             return Ok(spoke);
         }
         emit(Event::Until((seconds - HOLD).max(0.0)));
-    }
-}
-
-/// Listens until it is sure of the language. `None`: the audio ended and nobody spoke.
-fn identify(id: &lid::Model, audio: &mut media::Audio, heard: &mut Vec<f32>, running: &dyn Fn() -> bool) -> Result<Option<String>> {
-    let known = manifest().spoken();
-    let mut speech = Vec::new();
-    let mut checked = 0;
-    loop {
-        let pcm = second(audio)?;
-        let end = pcm.is_empty();
-        heard.extend(pcm);
-        if end || heard.len() - checked >= 10 * RATE {
-            speech.extend(id.speech(&heard[checked..]).unwrap_or_default());
-            checked = heard.len();
-            if speech.len() >= ENOUGH * RATE || (end && !speech.is_empty()) {
-                if let Some((l, sure)) = id.detect(&speech, &known) {
-                    if sure > 0.6 || end || speech.len() >= PLENTY * RATE {
-                        return Ok(Some(l));
-                    }
-                }
-            }
-        }
-        if end || !running() {
-            return Ok(None);
-        }
     }
 }
 

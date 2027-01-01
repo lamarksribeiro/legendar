@@ -199,6 +199,13 @@ impl Models {
         Ok(())
     }
 
+    /// Hear fainter speech: it starts above `on` and ends at or below `off`, unless the model asks for even less.
+    /// Call it before the models are shared. (Added by Legendar.)
+    pub fn soften_vad(&mut self, on: f32, off: f32) {
+        self.asr.vad_on = self.asr.vad_on.min(on);
+        self.asr.vad_off = self.asr.vad_off.min(off);
+    }
+
     /// Run the bigger steps on up to `threads` threads (1, the default: only the calling one). The extra threads
     /// start on first use, from the thread that calls in, and inherit its CPU affinity (Linux, Android): pin that
     /// thread to the cores you want them on. Results are the same for any number of threads.

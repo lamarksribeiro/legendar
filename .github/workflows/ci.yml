@@ -39,4 +39,4 @@ jobs:
           path: ~/.local/share/legendar/models
           key: models-${{ hashFiles('models.json') }}
       - name: End to end, with real models and mpv
-        run: cargo test --release --locked --test end_to_end -- --ignored
+        run: cargo test --release --locked -- --ignored

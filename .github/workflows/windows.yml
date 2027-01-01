@@ -34,7 +34,7 @@ jobs:
       - name: End to end, with real models and mpv
         run: |
           $env:PATH = "$PWD\target\programs\bin;$env:PATH"
-          cargo test --release --locked --test end_to_end -- --ignored --nocapture
+          cargo test --release --locked -- --ignored --nocapture
       - name: Installer
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }

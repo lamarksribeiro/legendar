@@ -42,6 +42,8 @@ pub struct Pack {
 pub struct Manifest {
     vad: Remote,
     language_id: Remote,
+    /// Files of the one that is asked when the other is not sure.
+    language_id_large: BTreeMap<String, Remote>,
     pub speech: Vec<Speech>,
     pub translation: Vec<Pack>,
 }
@@ -100,6 +102,10 @@ impl Store {
         self.one("speech", "language-id", &manifest().language_id, p)
     }
 
+    pub fn language_id_large(&self, p: Progress) -> Result<PathBuf> {
+        self.folder("speech", "language-id-large", &manifest().language_id_large, p)
+    }
+
     pub fn speech(&self, s: &Speech, p: Progress) -> Result<PathBuf> {
         self.one("speech", &s.id, &s.file, p)
     }
@@ -113,8 +119,12 @@ impl Store {
     }
 
     pub fn pack(&self, k: &Pack, p: Progress) -> Result<PathBuf> {
-        let dir = self.path("translation", &k.id, &k.files["model.bin"]);
-        let missing: Vec<_> = k.files.iter().filter(|(n, _)| !dir.join(n).exists()).collect();
+        self.folder("translation", &k.id, &k.files, p)
+    }
+
+    fn folder(&self, kind: &str, id: &str, files: &BTreeMap<String, Remote>, p: Progress) -> Result<PathBuf> {
+        let dir = self.path(kind, id, &files["model.bin"]);
+        let missing: Vec<_> = files.iter().filter(|(n, _)| !dir.join(n).exists()).collect();
         let total: u64 = missing.iter().map(|(_, r)| r.size).sum();
         let mut before = 0;
         for (name, r) in missing {
@@ -220,7 +230,7 @@ mod tests {
     fn manifest_is_pinned() {
         let m = manifest();
         let packs = m.translation.iter().flat_map(|p| p.files.values());
-        for r in m.speech.iter().map(|s| &s.file).chain(packs).chain([&m.vad, &m.language_id]) {
+        for r in m.speech.iter().map(|s| &s.file).chain(packs).chain(m.language_id_large.values()).chain([&m.vad, &m.language_id]) {
             assert_eq!(r.sha256.len(), 64, "{}", r.url);
             assert!(r.url.starts_with("https://") && !r.url.contains("/resolve/main/"), "{}", r.url);
         }
