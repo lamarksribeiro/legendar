@@ -77,8 +77,9 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     let mut heard: Vec<f32> = Vec::new();
     let vad = store.vad(&mut |_, _| running())?;
 
-    let language = match &job.language {
-        Some(l) => l.clone(),
+    let told = || job.input.found.as_ref()?.language.clone().filter(|l| manifest().speech_for(l).is_some());
+    let language = match job.language.clone().or_else(told) {
+        Some(l) => l,
         None => {
             let file = store.language_id(&mut |done, total| {
                 emit(Event::Download { done, total });

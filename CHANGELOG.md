@@ -2,6 +2,15 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.1] - 2027-01-01
+
+- YouTube links open reliably. The site refuses an address for a few seconds after giving it out, and Legendar gave up at once: the video did not open, or played without subtitles.
+- Much faster subtitles for long YouTube videos, whose audio now downloads in pieces.
+- Uses the spoken language YouTube informs, which helps with songs.
+- Says that a link is being opened, and what to do when it cannot be.
+- Audio that fails to open is reported as an error, not as a video where nobody speaks.
+- Updated libraries.
+
 ## [1.0.0] - 2026-12-30
 
 First version, for Windows and Linux.

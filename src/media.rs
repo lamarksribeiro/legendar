@@ -23,12 +23,19 @@ pub struct Input {
     /// The page a site extractor (yt-dlp) has to resolve, instead of `url`.
     pub page: Option<String>,
     /// The page's audio, when the player's own extractor already found it: saves asking the site again.
-    pub found: Option<String>,
+    pub found: Option<Found>,
     /// Index of the audio stream in the file; `None`: the first.
     pub stream: Option<u64>,
     pub channels: Option<u64>,
     /// Language tag of the chosen track, to find the same one among HLS renditions.
     pub tag: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub url: String,
+    /// What the site says is spoken. In songs, a better guess than listening.
+    pub language: Option<String>,
 }
 
 /// PCM s16le. Dropping it stops ffmpeg.
@@ -57,15 +64,18 @@ impl Drop for Audio {
     }
 }
 
+/// A file, or the bytes of one from the first to the last.
+type Piece = (Url, Option<(u64, u64)>);
+
 enum Source {
     Direct(String),
-    Segments(Vec<Url>),
+    Pieces(Vec<Piece>),
 }
 
 pub fn open(i: &Input) -> Result<Audio> {
     let url = match &i.page {
         Some(p) => match &i.found {
-            Some(u) if opens(u, PATIENCE) => u.clone(),
+            Some(f) if opens(&f.url, PATIENCE) => f.url.clone(),
             _ => extract(p)?,
         },
         None => i.url.clone(),
@@ -77,8 +87,8 @@ pub fn open(i: &Input) -> Result<Audio> {
             let n = i.channels.unwrap_or_else(|| channels(&u, None));
             (None, u, map, n)
         }
-        Source::Segments(s) => {
-            let rx = segments(s);
+        Source::Pieces(p) => {
+            let rx = fetch(p);
             let mut head = rx.recv().context("the playlist is empty")?.recv()??;
             // An fMP4 stream starts with a header that says nothing without the segment after it.
             if head.len() < 4096 {
@@ -146,14 +156,15 @@ fn extract(page: &str) -> Result<String> {
 }
 
 /// The audio in what yt-dlp told the player (`--dump-single-json`), if it is a single video.
-pub fn found(json: &str) -> Option<String> {
+pub fn found(json: &str) -> Option<Found> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let sound = |f: &&serde_json::Value| f["acodec"].as_str().is_some_and(|c| c != "none");
     let f = match v["requested_formats"].as_array() {
         Some(l) => l.iter().find(sound)?,
         None => Some(&v).filter(sound)?,
     };
-    f["url"].as_str().filter(|u| u.starts_with("http")).map(String::from)
+    let url = f["url"].as_str().filter(|u| u.starts_with("http"))?.into();
+    Some(Found { url, language: f["language"].as_str().map(|l| langs::base(l).to_lowercase()) })
 }
 
 fn ask_site(page: &str) -> Result<String> {
@@ -181,12 +192,16 @@ fn channels(from: &str, stdin: Option<&[u8]>) -> u64 {
     String::from_utf8_lossy(&out).lines().next().and_then(|l| l.trim_matches(',').parse().ok()).unwrap_or(2)
 }
 
-fn get(u: &str) -> Result<(Url, Vec<u8>)> {
+fn get(u: &str, bytes: Option<(u64, u64)>) -> Result<(Url, Vec<u8>)> {
     let u = Url::parse(u)?; // escapes what the client refuses, such as spaces and accents
     let mut last = String::new();
     for wait in RETRIES {
         thread::sleep(wait);
-        match agent().get(u.as_str()).call() {
+        let mut ask = agent().get(u.as_str());
+        if let Some((first, last)) = bytes {
+            ask = ask.header("Range", format!("bytes={first}-{last}"));
+        }
+        match ask.call() {
             Ok(r) => {
                 let at = Url::parse(&r.get_uri().to_string())?;
                 let mut v = Vec::new();
@@ -203,19 +218,33 @@ fn get(u: &str) -> Result<(Url, Vec<u8>)> {
 
 fn resolve(url: &str, tag: Option<&str>) -> Result<Source> {
     let direct = || Ok(Source::Direct(url.into()));
+    if let Some(p) = youtube(url) {
+        return Ok(Source::Pieces(p));
+    }
     if !url.starts_with("http") || !url.contains(".m3u8") {
         return direct();
     }
-    let Ok((mut at, body)) = get(url) else { return direct() };
+    let Ok((mut at, body)) = get(url, None) else { return direct() };
     let mut text = String::from_utf8_lossy(&body).into_owned();
     if let Some(u) = lightest(&text, tag) {
-        let (a, b) = get(at.join(&u)?.as_str())?;
+        let (a, b) = get(at.join(&u)?.as_str(), None)?;
         (at, text) = (a, String::from_utf8_lossy(&b).into_owned());
     }
     match segment_list(&text) {
-        Some(l) => Ok(Source::Segments(l.iter().map(|s| at.join(s)).collect::<Result<_, _>>()?)),
+        Some(l) => Ok(Source::Pieces(l.iter().map(|s| Ok((at.join(s)?, None))).collect::<Result<_>>()?)),
         None => Ok(Source::Direct(at.into())),
     }
+}
+
+/// YouTube sends a whole file at about twice the speed it plays, but pieces of it as fast as the network goes.
+fn youtube(url: &str) -> Option<Vec<Piece>> {
+    const PIECE: u64 = 512 * 1024;
+    let url = Url::parse(url).ok()?;
+    if !url.host_str()?.ends_with(".googlevideo.com") {
+        return None;
+    }
+    let size: u64 = url.query_pairs().find(|(k, _)| k == "clen")?.1.parse().ok()?;
+    Some((0..size).step_by(PIECE as usize).map(|at| (url.clone(), Some((at, (at + PIECE).min(size) - 1)))).collect())
 }
 
 /// `KEY=value` or `KEY="value"` in an `#EXT-X-...:` line.
@@ -275,22 +304,22 @@ fn segment_list(text: &str) -> Option<Vec<String>> {
 type Pending = mpsc::Receiver<Result<Vec<u8>>>;
 
 /// Fetches `PARALLEL` at a time, hands them over in order, and holds a bounded number in memory.
-fn segments(list: Vec<Url>) -> mpsc::Receiver<Pending> {
+fn fetch(list: Vec<Piece>) -> mpsc::Receiver<Pending> {
     let (tx, rx) = mpsc::sync_channel(PARALLEL * 2);
-    let (jobs, queue) = mpsc::channel::<(Url, mpsc::Sender<Result<Vec<u8>>>)>();
+    let (jobs, queue) = mpsc::channel::<(Piece, mpsc::Sender<Result<Vec<u8>>>)>();
     let queue = Arc::new(Mutex::new(queue));
     for _ in 0..PARALLEL {
         let queue = queue.clone();
         thread::spawn(move || loop {
             let job = queue.lock().unwrap().recv();
-            let Ok((u, reply)) = job else { return };
-            let _ = reply.send(get(u.as_str()).map(|r| r.1));
+            let Ok(((u, bytes), reply)) = job else { return };
+            let _ = reply.send(get(u.as_str(), bytes).map(|r| r.1));
         });
     }
     thread::spawn(move || {
-        for u in list {
+        for piece in list {
             let (reply, pending) = mpsc::channel();
-            if tx.send(pending).is_err() || jobs.send((u, reply)).is_err() {
+            if tx.send(pending).is_err() || jobs.send((piece, reply)).is_err() {
                 return;
             }
         }
@@ -336,7 +365,7 @@ mod tests {
                 String::from_utf8(head).unwrap()
             })
         });
-        let (end, body) = get(&format!("http://me:secret@{at}/old/é list?a=|x")).unwrap();
+        let (end, body) = get(&format!("http://me:secret@{at}/old/é list?a=|x"), None).unwrap();
         assert_eq!(body, b"ok");
         assert_eq!(end.join("a.ts").unwrap().as_str(), format!("http://me:secret@{at}/new/a.ts"));
         let asked = asked.join().unwrap();
@@ -378,10 +407,20 @@ mod tests {
     }
 
     #[test]
+    fn asks_youtube_for_pieces() {
+        let all = youtube("https://r1.googlevideo.com/videoplayback?itag=251&clen=1048577&n=x").unwrap();
+        let bytes: Vec<_> = all.iter().filter_map(|p| p.1).collect();
+        assert_eq!(bytes, [(0, 524287), (524288, 1048575), (1048576, 1048576)]);
+        assert!(youtube("https://r1.googlevideo.com/videoplayback?itag=251").is_none(), "a live stream has no size");
+        assert!(youtube("https://example.com/a.webm?clen=9").is_none());
+    }
+
+    #[test]
     fn takes_the_audio_the_player_found() {
-        let two = r#"{"requested_formats":[{"acodec":"none","url":"https://v"},{"acodec":"opus","url":"https://a"}]}"#;
-        assert_eq!(found(two).as_deref(), Some("https://a"));
-        assert_eq!(found(r#"{"acodec":"aac","url":"https://both"}"#).as_deref(), Some("https://both"));
+        let two = r#"{"requested_formats":[{"acodec":"none","url":"https://v"},{"acodec":"opus","url":"https://a","language":"en-US"}]}"#;
+        assert_eq!(found(two), Some(Found { url: "https://a".into(), language: Some("en".into()) }));
+        let one = r#"{"acodec":"aac","url":"https://both","language":null}"#;
+        assert_eq!(found(one), Some(Found { url: "https://both".into(), language: None }));
         assert_eq!(found(r#"{"_type":"playlist","entries":[]}"#), None);
         assert_eq!(found(""), None);
     }
