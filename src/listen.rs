@@ -2,11 +2,14 @@
 use crate::language;
 use crate::media::{self, Input, RATE};
 use crate::models::{manifest, Store};
+use crate::precise::{self, Heard};
 use crate::voice::Clearest;
+use crate::whisper::{is_stop, Whisper};
 use anyhow::{anyhow, Context, Result};
 use std::io::Read;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tinyasr::{Models, Transcription, Word, DEFAULT_BEAM};
 
 /// The recognizer may hold up to this much audio (seconds) before it gives out a sentence.
@@ -33,6 +36,8 @@ pub enum Event {
     Sentence(Sentence),
     /// Everything said before this moment has been given out.
     Until(f64),
+    /// This computer cannot keep up with the larger model.
+    Slow,
     Finished,
     /// The audio ended without anyone speaking.
     NoSpeech,
@@ -43,6 +48,13 @@ pub struct Job {
     pub input: Input,
     /// Spoken language, when the person chose it.
     pub language: Option<String>,
+    /// With the larger model, where it is the better one.
+    pub precise: bool,
+    /// Nobody is watching: it may take its time.
+    pub patient: bool,
+    /// The part to hear (seconds).
+    pub from: f64,
+    pub to: f64,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -52,7 +64,15 @@ pub fn threads() -> usize {
 
 pub fn run(store: &Store, job: Job, emit: &mut dyn FnMut(Event)) {
     let cancelled = || job.cancel.load(Ordering::Relaxed);
-    match listen(store, &job, emit) {
+    // Inside, time counts from where this job begins.
+    let heard = listen(store, &job, &mut |e| {
+        emit(match e {
+            Event::Sentence(s) => Event::Sentence(Sentence { start: s.start + job.from, end: s.end + job.from, ..s }),
+            Event::Until(t) => Event::Until(t + job.from),
+            e => e,
+        })
+    });
+    match heard {
         _ if cancelled() => {}
         Ok(true) => emit(Event::Finished),
         Ok(false) => emit(Event::NoSpeech),
@@ -86,7 +106,7 @@ pub fn second(audio: &mut media::Audio) -> Result<Sound> {
 
 fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool> {
     let running = || !job.cancel.load(Ordering::Relaxed);
-    let mut audio = media::open(&job.input)?;
+    let mut audio = media::open(&job.input, job.from, job.to)?;
     let mut heard: Vec<Sound> = Vec::new();
     let vad = store.vad(&mut |_, _| running())?;
 
@@ -107,13 +127,60 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     };
     emit(Event::Language(language.clone()));
 
-    let bundle = manifest().speech_for(&language).ok_or_else(|| anyhow!("no speech model for “{language}”"))?;
+    // Live, there is no time to hear half a minute before writing.
+    if job.precise && !job.input.live && manifest().is_precise(&language) {
+        // Without it (no network, no room on the disk) the small one does.
+        let dir = store.speech_large(&mut |done, total| {
+            emit(Event::Download { done, total });
+            running()
+        });
+        if !running() {
+            return Ok(true);
+        }
+        emit(Event::Listening);
+        // One at a time: a job that was cancelled may still be finishing a window, and two would take twice the memory.
+        static ALONE: Mutex<()> = Mutex::new(());
+        let alone = ALONE.lock();
+        if !running() {
+            return Ok(true);
+        }
+        if let Ok(whisper) = dir.and_then(|d| Whisper::open(&d, &language, precise::threads(), precise::BEAM)) {
+            let heard = precise::listen(whisper, &vad, job, heard, &mut audio, emit)?;
+            drop(alone);
+            return match heard {
+                Heard::All { spoke } => Ok(spoke),
+                Heard::Until { at, rest } => {
+                    emit(Event::Slow);
+                    // An empty one would mean the end.
+                    let rest = Some(rest).filter(|r| !r.plain.is_empty()).into_iter().collect();
+                    fast(store, &vad, job, &language, at, rest, &mut audio, emit).map(|_| true)
+                }
+            };
+        }
+    }
+    fast(store, &vad, job, &language, 0.0, heard, &mut audio, emit)
+}
+
+/// With the small models, from the second `at` of the recording, where `early` begins. Whether anyone spoke.
+#[allow(clippy::too_many_arguments)]
+fn fast(
+    store: &Store,
+    vad: &Path,
+    job: &Job,
+    language: &str,
+    at: f64,
+    early: Vec<Sound>,
+    audio: &mut media::Audio,
+    emit: &mut dyn FnMut(Event),
+) -> Result<bool> {
+    let running = || !job.cancel.load(Ordering::Relaxed);
+    let bundle = manifest().speech_for(language).ok_or_else(|| anyhow!("no speech model for “{language}”"))?;
     let file = store.speech(bundle, &mut |done, total| {
         emit(Event::Download { done, total });
         running()
     })?;
     emit(Event::Listening);
-    let mut best = Clearest::new(&vad)?;
+    let mut best = Clearest::new(vad)?;
     let mut models = Models::load_file(file, vad).map_err(anyhow::Error::msg)?;
     models.set_threads(threads());
     models.soften_vad(VOICE.0, VOICE.1);
@@ -124,8 +191,8 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     let mut words: Vec<Word> = Vec::new();
     let mut spoke = false;
     let mut seconds = 0.0;
-    heard.iter().for_each(|s| best.hear(s));
-    let mut early = heard.into_iter();
+    early.iter().for_each(|s| best.hear(s));
+    let mut early = early.into_iter();
     loop {
         if !running() {
             return Ok(true);
@@ -133,7 +200,7 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
         let sound = match early.next() {
             Some(s) => s,
             None => {
-                let s = second(&mut audio)?;
+                let s = second(audio)?;
                 best.hear(&s);
                 s
             }
@@ -149,24 +216,24 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
         for piece in asr.by_ref() {
             for w in piece {
                 if words.last().is_some_and(|l| w.start - l.end > 1.0) {
-                    spoke |= flush(&mut words, emit);
+                    spoke |= flush(&mut words, at, emit);
                 }
-                let stop = w.text.trim_end().ends_with(['.', '?', '!', '…', '。', '？', '！', '؟', '।', '۔']);
+                let stop = is_stop(&w.text) || w.text.trim_end().ends_with('…');
                 words.push(w);
                 if stop {
-                    spoke |= flush(&mut words, emit);
+                    spoke |= flush(&mut words, at, emit);
                 }
             }
         }
         if end {
-            spoke |= flush(&mut words, emit);
+            spoke |= flush(&mut words, at, emit);
             return Ok(spoke);
         }
-        emit(Event::Until((seconds - HOLD).max(0.0)));
+        emit(Event::Until(at + (seconds - HOLD).max(0.0)));
     }
 }
 
-fn flush(words: &mut Vec<Word>, emit: &mut dyn FnMut(Event)) -> bool {
+fn flush(words: &mut Vec<Word>, at: f64, emit: &mut dyn FnMut(Event)) -> bool {
     let said = words.iter().any(|w| w.text.chars().any(char::is_alphanumeric));
     if said {
         let mut text = String::new();
@@ -176,7 +243,7 @@ fn flush(words: &mut Vec<Word>, emit: &mut dyn FnMut(Event)) -> bool {
             }
             text.push_str(w.text.trim());
         }
-        emit(Event::Sentence(Sentence { start: words[0].start as f64, end: words[words.len() - 1].end as f64, text }));
+        emit(Event::Sentence(Sentence { start: at + words[0].start as f64, end: at + words[words.len() - 1].end as f64, text }));
     }
     words.clear();
     said

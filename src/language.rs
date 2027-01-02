@@ -202,7 +202,7 @@ mod tests {
     fn both_models_hear_french() {
         let store = Store::open().unwrap();
         let input = crate::media::Input { url: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fr.mkv").into(), ..Default::default() };
-        let mut audio = crate::media::open(&input).unwrap();
+        let mut audio = crate::media::open(&input, 0.0, f64::INFINITY).unwrap();
         let mut x = Vec::new();
         while x.len() < WORDS[0] {
             x.extend(crate::listen::second(&mut audio).unwrap().plain);

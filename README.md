@@ -21,7 +21,8 @@ Open a film, a clip or a link. Legendar listens ahead of what you are watching, 
 ## Features
 
 - **Subtitles in 36 languages** for videos spoken in 72, with the spoken language detected automatically.
-- **Fast on an ordinary CPU.** A 12-minute film is heard and translated in 5 seconds on a desktop Core i5.
+- **Hears songs too.** On a computer with 8 threads and 8 GB of memory, a larger model writes what is said, and what is sung, well ahead of the picture.
+- **Light when it has to be.** Other computers use small models: a 12-minute film is heard and translated in 5 seconds on a desktop Core i5.
 - **Private.** The audio never leaves your machine. The network is only used to download language models, and for the videos you open from it.
 - **Files and links**: anything mpv plays, HLS streams, and pages such as YouTube with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Respects good subtitles.** If the video already has them in your language, those are used. The generated ones are one click away.
@@ -67,7 +68,7 @@ tar xf legendar-x86_64-linux.tar.gz
 
 To remove it: `./legendar-x86_64-linux/install.sh --uninstall`. For Arch there is also a [PKGBUILD](packaging/arch/PKGBUILD).
 
-The first time you use a language, its models are downloaded: about 35 MB to hear it and 240 to 340 MB to translate. When the language is hard to tell, as in many songs, one more model of 145 MB helps to find it out.
+The first time you use a language, its models are downloaded: 240 to 340 MB to translate, and to hear it, 814 MB once for [24 of them](#how-good-is-it), or about 35 MB each for the others and on lighter computers. When the language is hard to tell, as in many songs, one more model of 145 MB helps to find it out.
 
 ## Use
 
@@ -78,6 +79,7 @@ legendar film.mkv
 legendar --to pt-BR https://example.com/stream/master.m3u8
 legendar --to es --export film.es.srt film.mkv    # no window, just the subtitle file
 legendar --from ja --to en film.mkv               # when you would rather not rely on detection
+legendar --fast film.mkv                           # the small models; --precise for the larger one
 legendar --languages
 ```
 
@@ -95,6 +97,8 @@ The language you pick is remembered. The thin amber line under the seek bar show
 | <kbd>,</kbd> <kbd>.</kbd> | frame by frame | <kbd>Shift</kbd> <kbd>S</kbd> | screenshot |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | chapters | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | open file / paste link |
 
+*Accuracy*, in the subtitles menu, chooses between the larger model (high) and the small ones (fast). High is the default where the computer can keep up with it.
+
 The interface is in English, Portuguese and Spanish, following the system.
 
 ## Languages
@@ -107,7 +111,18 @@ English into Portuguese, Spanish, French and Italian uses a dedicated model for 
 
 ### How good is it?
 
-Good enough to follow a film, not to replace a translator. Expect mistakes in names, songs, slang, overlapping voices and loud scenes. Measured on the short film *Tears of Steel* against its official subtitles (chrF, higher is better):
+Good enough to follow a film, not to replace a translator. Expect mistakes in names, songs, slang, overlapping voices and loud scenes.
+
+Words caught of what is said or sung, with the right ones among those written in brackets:
+
+| | High accuracy | Fast |
+|---|---|---|
+| 19 songs in five languages | 82% (88%) | 67% (81%) |
+| *Tears of Steel* | 86% (75%) | 76% (85%) |
+
+The larger model hears more, and now and then writes something nobody said. It is used for the 24 languages where it did better than the small ones, or as well, on a short test: Chinese, Croatian, Czech, Danish, Dutch, English, Finnish, French, German, Greek, Hungarian, Indonesian, Italian, Japanese, Korean, Norwegian, Polish, Portuguese, Russian, Slovak, Spanish, Swedish, Turkish and Vietnamese.
+
+Translation, measured on the short film *Tears of Steel* against its official subtitles (chrF, higher is better):
 
 | English to | Portuguese | Italian | Spanish | French | Dutch | German | Russian | Polish | Japanese |
 |---|---|---|---|---|---|---|---|---|---|
@@ -121,8 +136,9 @@ That is one short film, so take it as an indication. Scores are not comparable b
 
 | | Time for the whole film | Peak memory |
 |---|---|---|
-| English → Portuguese | 5.4 s | 436 MB |
-| English → Japanese | 5.7 s | 554 MB |
+| English → Portuguese, high accuracy | 94 s | 1.5 GB |
+| English → Portuguese, fast | 5.4 s | 436 MB |
+| English → Japanese, fast | 5.7 s | 554 MB |
 
 On a stream it also depends on the server: the audio is fetched ahead of the picture.
 
@@ -130,7 +146,7 @@ On a stream it also depends on the server: the audio is fetched ahead of the pic
 
 - No macOS version yet.
 - Live broadcasts are not supported: Legendar needs to hear a little into the future.
-- The audio is always heard from the beginning, so jumping far ahead right after opening a long stream may show nothing for a while.
+- Jumping to a part that was not heard yet takes a few seconds: with high accuracy, Legendar goes there at once; with the small models it gets there from the beginning.
 - Videos with DRM (Netflix, Prime Video, Disney+…) cannot be opened.
 - HDR is shown as SDR on Wayland with an NVIDIA card, to avoid [a crash](https://github.com/mpv-player/mpv/issues/18868). To try it anyway, put `target-colorspace-hint=auto` in the configuration file below.
 - Speakers are not identified, and sounds are not described.
@@ -166,7 +182,7 @@ On Windows, with Visual Studio (C++ and CMake), 7-Zip and Inno Setup 6, `packagi
 
 ## Credits
 
-Legendar stands on [TinyASR](https://github.com/TelegramMessenger/TinyASR) for speech, [CTranslate2](https://github.com/OpenNMT/CTranslate2) with [SMaLL-100](https://huggingface.co/alirezamsh/small100) and [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) for translation, [Silero VAD](https://github.com/snakers4/silero-vad), [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org).
+Legendar stands on [Whisper](https://github.com/openai/whisper) and [TinyASR](https://github.com/TelegramMessenger/TinyASR) for speech, [CTranslate2](https://github.com/OpenNMT/CTranslate2) with [SMaLL-100](https://huggingface.co/alirezamsh/small100) and [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) for translation, [Silero VAD](https://github.com/snakers4/silero-vad), [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org).
 
 Images: *Tears of Steel*, (CC) Blender Foundation, [mango.blender.org](https://mango.blender.org).
 

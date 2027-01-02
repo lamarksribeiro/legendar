@@ -16,7 +16,7 @@ Everything happens on your computer: no account, no cloud, no graphics card need
 • Saves the subtitles as .srt files
 • Simple interface in English, Portuguese and Spanish
 
-Good to know: the first time you use a language, its models are downloaded (about 35 MB to hear it, 240 to 340 MB to translate). Automatic subtitles make mistakes, above all in names, songs, slang and noisy scenes. Live broadcasts and videos with copy protection are not supported.
+Good to know: the first time you use a language, its models are downloaded (240 to 340 MB to translate, and 814 MB to hear it, or about 35 MB on lighter computers). Automatic subtitles make mistakes, above all in names, songs, slang and noisy scenes. Live broadcasts and videos with copy protection are not supported.
 
 Free and open source, under the Apache 2.0 licence. Includes mpv and FFmpeg, under the GPL.
 

@@ -13,6 +13,7 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::UI::Shell::*;
@@ -206,4 +207,10 @@ pub fn dialog(window: Option<i64>) -> rfd::FileDialog {
         Some(w) => rfd::FileDialog::new().set_parent(&Owner(w)),
         None => rfd::FileDialog::new(),
     }
+}
+
+/// Bytes of memory in this computer.
+pub fn memory() -> Option<u64> {
+    let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.ullTotalPhys)
 }

@@ -462,6 +462,51 @@
    }
   }
  ],
+ "speech_large": {
+  "languages": [
+   "cs",
+   "da",
+   "de",
+   "el",
+   "en",
+   "es",
+   "fi",
+   "fr",
+   "hr",
+   "hu",
+   "id",
+   "it",
+   "ja",
+   "ko",
+   "nl",
+   "no",
+   "pl",
+   "pt",
+   "ru",
+   "sk",
+   "sv",
+   "tr",
+   "vi",
+   "zh"
+  ],
+  "files": {
+   "config.json": {
+    "url": "https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2/resolve/846f74797293e5f605d509a6ab5395a1f2f2874e/config.json",
+    "size": 2487,
+    "sha256": "27ec8ecb8ba05f3ac81522a7a035bd5ab19a5b567640bf68ccec90ded4fc1726"
+   },
+   "model.bin": {
+    "url": "https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2/resolve/846f74797293e5f605d509a6ab5395a1f2f2874e/model.bin",
+    "size": 814054531,
+    "sha256": "7482f978f9493b93b3d0bf68a148a1a62ca02547e8ee981358ff8ef2de8a9418"
+   },
+   "vocabulary.json": {
+    "url": "https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2/resolve/846f74797293e5f605d509a6ab5395a1f2f2874e/vocabulary.json",
+    "size": 1119981,
+    "sha256": "697ee5a65726e46b4d294d1a243d98e1878f5d81caba17891b1c5ebab7a912a9"
+   }
+  }
+ },
  "translation": [
   {
    "id": "opus-en-pt",

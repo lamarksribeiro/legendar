@@ -7,6 +7,7 @@ use crate::media::{self, Input};
 use crate::models::{manifest, Store};
 use crate::os;
 use crate::player::{self, Player};
+use crate::precise;
 use crate::subtitles::{self, Cue};
 use crate::translate::{self, Batch, Command};
 use anyhow::{bail, Context, Result};
@@ -22,6 +23,12 @@ const BATCH: usize = 12;
 /// Subtitles ready ahead (seconds) before playing, and how long the viewer waits for them at most.
 const MARGIN: f64 = 6.0;
 const PATIENCE: Duration = Duration::from_secs(15);
+
+/// How far ahead (seconds) the larger model may be needed before it is better to go there at once; how much earlier it
+/// then begins; and the time a viewer who is looking for a place has to settle on it.
+const LEAP: f64 = 45.0;
+const LEAD: f64 = 3.0;
+const SETTLE: Duration = Duration::from_millis(700);
 
 pub enum Msg {
     Player(player::Event),
@@ -72,18 +79,28 @@ pub struct App {
     target: Option<String>,
     /// Spoken language chosen by hand.
     chosen: Option<String>,
+    /// With the larger recognizer.
+    precise: bool,
 
     input: Option<Input>,
     phase: Phase,
     error: String,
     download: f64,
+    /// Megabytes of what is being downloaded.
+    size: u64,
     job: u64,
     cancel: Arc<AtomicBool>,
     working: bool,
     source: Option<String>,
     sentences: Vec<Sentence>,
     cues: Vec<Option<Vec<Cue>>>,
+    /// The part the listener is at: where it began, and up to where it has heard.
+    from: f64,
     heard: f64,
+    /// The parts that were heard before, from one moment to another.
+    covered: Vec<(f64, f64)>,
+    /// When the listener last went somewhere else.
+    moved: Instant,
     finished: bool,
 
     /// Changes whenever answers on their way stop being useful.
@@ -138,6 +155,7 @@ pub struct Options {
     pub files: Vec<String>,
     pub target: Option<String>,
     pub source: Option<String>,
+    pub precise: Option<bool>,
     pub mpv: Vec<String>,
 }
 
@@ -151,6 +169,7 @@ fn new(o: &Options, dir: &Path) -> Result<(App, Receiver<Msg>)> {
     });
     let config = Config::load();
     let wanted = o.target.clone().or(config.subtitles.clone()).unwrap_or_else(|| langs::target(&langs::locale()).unwrap_or("en").into());
+    let precise = o.precise.or(config.precise).unwrap_or_else(precise::suits);
     let app = App {
         tx,
         store,
@@ -160,17 +179,22 @@ fn new(o: &Options, dir: &Path) -> Result<(App, Receiver<Msg>)> {
         srt: dir.join("subtitles.srt"),
         target: langs::target(&wanted).map(String::from),
         chosen: o.source.clone(),
+        precise,
         input: None,
         phase: Phase::Idle,
         error: String::new(),
         download: 0.0,
+        size: 0,
         job: 0,
         cancel: Default::default(),
         working: false,
         source: None,
         sentences: vec![],
         cues: vec![],
+        from: 0.0,
         heard: 0.0,
+        covered: vec![],
+        moved: Instant::now(),
         finished: false,
         turn,
         busy: false,
@@ -189,6 +213,14 @@ fn new(o: &Options, dir: &Path) -> Result<(App, Receiver<Msg>)> {
     Ok((app, rx))
 }
 
+/// From `t`, as far as these parts reach without a hole.
+fn follow_through(mut t: f64, parts: impl Iterator<Item = (f64, f64)> + Clone) -> f64 {
+    while let Some(p) = parts.clone().find(|p| p.0 <= t + 0.5 && p.1 > t) {
+        t = p.1;
+    }
+    t
+}
+
 /// Opens the window and stays until it is closed.
 pub fn play(o: Options) -> Result<()> {
     let dir = Scratch::new()?;
@@ -198,7 +230,12 @@ pub fn play(o: Options) -> Result<()> {
     app.player = Some(Player::open(&dir.0, &o.files, app.config.volume, &ui, &o.mpv, move |e| {
         let _ = tx.send(Msg::Player(e));
     })?);
-    app.greet(); // the interface also asks, in case it loads after this
+    // The interface also asks, in case it loads after this.
+    app.greet();
+    // A small file may be open before we were there to be told.
+    if app.player.as_ref().is_some_and(|p| p.get("current-tracks/audio").is_object()) {
+        app.opened();
+    }
     loop {
         match rx.recv_timeout(Duration::from_millis(40)) {
             Ok(Msg::Player(player::Event::Closed)) => break,
@@ -215,6 +252,7 @@ pub fn play(o: Options) -> Result<()> {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
+        app.follow();
         app.advance();
         app.refresh_subtitles();
         app.pace();
@@ -275,6 +313,8 @@ impl App {
 
     fn on_player(&mut self, e: player::Event) {
         match e {
+            // Closing always comes in between: with something open, this is what we already found when we arrived.
+            player::Event::Loaded if self.input.is_some() => {}
             player::Event::Loaded => self.opened(),
             player::Event::Unloaded => {
                 self.reset();
@@ -339,8 +379,9 @@ impl App {
         let stream = track["ff-index"].as_u64();
         let channels = track["demux-channel-count"].as_u64();
         let tag = track["lang"].as_str().map(String::from);
+        let live = p.get("duration").as_f64().is_none_or(|d| d <= 0.0);
         if let Some(f) = track["external-filename"].as_str() {
-            return Some(Input { url: f.into(), stream, channels, tag, ..Default::default() });
+            return Some(Input { url: f.into(), stream, channels, tag, live, ..Default::default() });
         }
         let path = p.get("path").as_str()?.to_string();
         let opened = p.get("stream-open-filename").as_str().unwrap_or(&path).to_string();
@@ -350,14 +391,18 @@ impl App {
         let found = page.as_ref().and_then(|_| media::found(told["stdout"].as_str()?));
         // mpv may also rewrite a plain address into an internal playlist (`edl://`), of no use to anyone else.
         let url = if opened.starts_with("edl://") { path } else { opened };
-        Some(Input { url, page, found, stream, channels, tag })
+        Some(Input { url, page, found, stream, channels, tag, live })
     }
 
     fn on_audio_track(&mut self) {
         if self.input.is_none() || !self.working {
             return;
         }
-        let now = self.listening_to();
+        let mut now = self.listening_to();
+        // How long a live stream is may become known later; it is still the same one.
+        if let (Some(a), Some(b)) = (&mut now, &self.input) {
+            a.live = b.live;
+        }
         if now.is_some() && now != self.input {
             self.reset();
             self.input = now;
@@ -405,6 +450,14 @@ impl App {
             ["source", code] => {
                 self.chosen = (*code != "auto").then(|| code.to_string());
                 if self.input.is_some() && self.target.is_some() {
+                    self.reset();
+                    self.start();
+                }
+            }
+            ["precise", on] => {
+                self.precise = *on == "on";
+                self.config.precise = Some(self.precise);
+                if self.input.is_some() && self.target.is_some() && self.working {
                     self.reset();
                     self.start();
                 }
@@ -465,7 +518,8 @@ impl App {
         self.working = false;
         self.source = None;
         self.sentences.clear();
-        self.heard = 0.0;
+        self.covered.clear();
+        (self.from, self.heard) = (0.0, 0.0);
         self.finished = false;
         self.released = false;
         self.error.clear();
@@ -488,17 +542,14 @@ impl App {
     }
 
     fn start(&mut self) {
-        let Some(input) = self.input.clone() else { return };
+        if self.input.is_none() {
+            return;
+        }
         self.working = true;
         self.phase = Phase::Detect;
-        self.cancel = Default::default();
-        let job = Job { input, language: self.chosen.clone(), cancel: self.cancel.clone() };
-        let (id, tx, store) = (self.job, self.tx.clone(), self.store.clone());
-        std::thread::spawn(move || {
-            listen::run(&store, job, &mut |e| {
-                let _ = tx.send(Msg::Heard(id, e));
-            })
-        });
+        // The larger model takes a while to go through a film: it begins where the viewer is.
+        self.pos = self.player.as_ref().and_then(|p| p.get("time-pos").as_f64()).unwrap_or(self.pos);
+        self.listen(if self.precise && self.pos > LEAP { self.pos - LEAD } else { 0.0 }, f64::INFINITY);
         let _ = subtitles::write(&self.srt, &[]);
         if let Some(p) = &self.player {
             p.ask(json!(["sub-add", self.srt, "select", "Legendar"]));
@@ -507,6 +558,74 @@ impl App {
                 self.hold_on();
             }
         }
+    }
+
+    /// Hears one part of the audio, and leaves whatever it was hearing.
+    fn listen(&mut self, from: f64, to: f64) {
+        let Some(input) = self.input.clone() else { return };
+        self.cancel.store(true, Ordering::Relaxed);
+        self.cancel = Default::default();
+        self.job += 1;
+        (self.from, self.heard, self.moved) = (from, from, Instant::now());
+        let job = Job {
+            input,
+            language: self.chosen.clone().or(self.source.clone()),
+            precise: self.precise,
+            patient: self.player.is_none(),
+            from,
+            to,
+            cancel: self.cancel.clone(),
+        };
+        let (id, tx, store) = (self.job, self.tx.clone(), self.store.clone());
+        std::thread::spawn(move || {
+            listen::run(&store, job, &mut |e| {
+                let _ = tx.send(Msg::Heard(id, e));
+            })
+        });
+    }
+
+    /// Goes where the viewer went, if nothing was heard there and the listener is not about to arrive.
+    fn follow(&mut self) {
+        if !self.working || self.finished || !self.shows_ours() || self.source.is_none() || self.moved.elapsed() < SETTLE {
+            return;
+        }
+        let next = self.heard_from(self.pos);
+        let coming = next >= self.from && (!self.precise || next - self.heard <= LEAP);
+        if next.is_finite() && !coming {
+            self.keep();
+            // A little before, for the beginning of what is being said, but not over what was already heard.
+            let before = self.covered.iter().map(|c| c.1).filter(|b| *b <= next).fold(0.0, f64::max);
+            self.listen((next - LEAD).max(before), self.covered_from(next));
+        }
+    }
+
+    /// Remembers what was heard, before the listener goes somewhere else.
+    fn keep(&mut self) {
+        if self.heard > self.from {
+            self.covered.push((self.from, self.heard));
+        }
+    }
+
+    /// The listener got to the end of its part. Sends it to one that is missing, or says that there is none.
+    fn whole(&mut self) -> bool {
+        self.heard = self.covered_from(self.from);
+        self.keep();
+        let ahead = self.heard_from(self.pos);
+        let next = if ahead.is_finite() { ahead } else { self.heard_from(0.0) };
+        if next.is_finite() {
+            self.listen(next, self.covered_from(next));
+        }
+        next.is_infinite()
+    }
+
+    /// The first moment from `t` on that was not heard.
+    fn heard_from(&self, t: f64) -> f64 {
+        follow_through(t, self.covered.iter().copied().chain([(self.from, self.heard)]))
+    }
+
+    /// Where the next part that was heard begins.
+    fn covered_from(&self, t: f64) -> f64 {
+        self.covered.iter().map(|c| c.0).filter(|a| *a > t).fold(f64::INFINITY, f64::min)
     }
 
     fn on_heard(&mut self, e: listen::Event) {
@@ -519,18 +638,27 @@ impl App {
                 self.settle();
             }
             Sentence(s) => {
-                self.sentences.push(s);
-                self.cues.push(None);
+                // Two parts may share the sentence between them.
+                if !self.covered.iter().any(|c| c.0 <= s.start && s.start < c.1) {
+                    self.sentences.push(s);
+                    self.cues.push(None);
+                }
             }
             Until(t) => self.heard = t,
-            Finished => {
-                self.finished = true;
-                self.settle();
+            Slow => {
+                self.precise = false;
+                self.config.precise = Some(false);
             }
-            NoSpeech => {
-                self.finished = true;
-                self.phase = Phase::Silent;
-                self.hold_off();
+            Finished | NoSpeech => {
+                if self.whole() {
+                    self.finished = true;
+                    if self.sentences.is_empty() {
+                        self.phase = Phase::Silent;
+                        self.hold_off();
+                    } else {
+                        self.settle();
+                    }
+                }
             }
             Failed(e) => self.fail(e),
         }
@@ -547,6 +675,7 @@ impl App {
         if self.shows_ours() {
             self.phase = Phase::Download;
             self.download = done as f64 / total.max(1) as f64;
+            self.size = total / 1_000_000;
             if done >= total {
                 self.settle();
             }
@@ -649,16 +778,19 @@ impl App {
     }
 
     fn all_cues(&self) -> Vec<Cue> {
-        self.cues.iter().flatten().flatten().cloned().collect()
+        let mut all: Vec<Cue> = self.cues.iter().flatten().flatten().cloned().collect();
+        // The parts are not always heard in order.
+        all.sort_by(|a, b| a.start.total_cmp(&b.start));
+        all
     }
 
     // --- showing ---
 
     /// Up to where, from the current position, no subtitle is missing.
     fn ready(&self) -> f64 {
-        let heard = if self.finished { f64::INFINITY } else { self.heard };
-        let gap = (0..self.cues.len()).find(|&i| self.cues[i].is_none() && self.sentences[i].end > self.pos);
-        gap.map_or(heard, |i| self.sentences[i].start.min(heard))
+        let heard = if self.finished { f64::INFINITY } else { self.heard_from(self.pos) };
+        let waiting = (0..self.cues.len()).filter(|&i| self.cues[i].is_none() && self.sentences[i].end > self.pos);
+        waiting.map(|i| self.sentences[i].start).fold(heard, f64::min)
     }
 
     /// Reloading makes the current subtitle blink, so it waits for a silence unless something is due now.
@@ -745,6 +877,8 @@ impl App {
             "target_name": self.target.as_deref().map(langs::name),
             "as_spoken": self.as_spoken(),
             "download": (self.download * 100.0).round(),
+            "size": self.size,
+            "precise": self.precise,
             "ready": if ready.is_finite() { json!(ready.round()) } else { json!(-1) },
             "track": self.track,
             "error": self.error,
@@ -783,3 +917,16 @@ const EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "webm", "mov", "avi", "m4v", "ts", "m2ts", "mpg", "mpeg", "wmv", "flv", "ogv", "3gp", "m3u8", "m3u", "mp3", "m4a", "aac",
     "flac", "ogg", "opus", "wav",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::follow_through;
+
+    #[test]
+    fn parts_join_when_they_touch() {
+        let parts = [(600.0, 900.0), (0.0, 120.0), (120.3, 300.0)];
+        let to = |t| follow_through(t, parts.iter().copied());
+        assert_eq!((to(0.0), to(50.0), to(300.0), to(400.0), to(600.0)), (300.0, 300.0, 300.0, 400.0, 900.0));
+        assert!(follow_through(10.0, [(0.0, f64::INFINITY)].into_iter()).is_infinite());
+    }
+}

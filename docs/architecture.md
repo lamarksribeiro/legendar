@@ -23,7 +23,9 @@ flowchart LR
 | `src/app.rs` | The event loop: reacts to the player, the listener, the translator and the menus; decides when to pause and when to refresh the subtitles |
 | `src/media.rs` | Turns any input into 16 kHz mono samples with ffmpeg. For HLS it reads the playlist itself, picks the lightest variant that has the audio and downloads 8 segments at a time. Gives the sound twice: as recorded, and with the voice brought forward by FFmpeg's `dialoguenhance`. Surround sound uses the centre channel, where the dialogue is |
 | `src/language.rs` | Tells which language is spoken: TinyASR's small identifier, and Whisper base on CTranslate2 when that one is not sure |
-| `src/listen.rs` | Voice detection and transcription with TinyASR. Gives out sentences with word timing |
+| `src/listen.rs` | Chooses the recognizer. Voice detection and transcription with the small one, TinyASR. Gives out sentences with word timing |
+| `src/precise.rs` | Transcription with the larger one: feeds it windows, breaks what it says into sentences, and keeps out what nobody said |
+| `src/whisper.rs` | Whisper large-v3-turbo on CTranslate2: spectrogram, decoding, the time of each word |
 | `src/voice.rs` | Where a voice is heard, and which of the two sounds has it clearer: the one that is transcribed |
 | `src/translate.rs` | One thread with the translation model loaded, dedicated or universal |
 | `src/subtitles.rs` | Breaks sentences into cues of up to 2 lines and 42 columns and writes the `.srt` |
@@ -41,11 +43,31 @@ flowchart LR
 4. Sentences are translated on their own, sent to the translator in batches of up to 12 for speed. If the video is already in the chosen language, translation is skipped.
 5. The subtitle file is rewritten and reloaded. Reloading makes the text on screen blink, so it waits for a silence unless something new is due right now.
 
+## Two recognizers
+
+The small one, TinyASR, runs on anything and misses a good part of what is sung. The larger one, Whisper large-v3-turbo in int8, goes through a video about 8 times faster than it plays on a Core i5-12400F, with 1.5 GB of memory for the whole program. It is used when the computer has 8 threads, AVX2 and 8 GB, in the languages where it was the better of the two or as good. If the first three windows take more than 80% of the time they last, or the first one much more, the small one takes over from there, and stays until *Accuracy* is changed in the menu.
+
+| Words caught (and right among those written) | Small | Larger |
+|---|---|---|
+| 12 songs in English, Spanish, French and German | 70% (81%) | 83% (88%) |
+| 7 Brazilian songs | 64% (79%) | 80% (88%) |
+| *Tears of Steel* | 76% (85%) | 86% (75%) |
+
+The languages come from a minute and a half of [FLEURS](https://huggingface.co/datasets/google/fleurs) in each, read aloud. The larger one won clearly in Danish, Finnish, Norwegian, Slovak and Japanese, and lost in Arabic, Bulgarian, Hebrew, Hindi, Persian, Romanian, Serbian, Thai and Ukrainian, which stay with the small one. So do those that were not compared.
+
+Three things about Whisper are worth knowing:
+
+- **It makes things up over music and silence.** A recording with a voice in less than 10% of it has to yield 15 different words before any is believed. Stock phrases (“Thank you.”) and loops are dropped where no voice is heard within 15 seconds, and so are the subtitle credits it learned by heart. Eighteen instrumental recordings give no text at all. The noisy stretches of a film between one line and the next still give a few short ones.
+- **The end of a word is exact, its beginning is not**: it spreads over the silence before. The first word of a sentence starts at most 0.25 s before it ends.
+- **It hears the sound as recorded**, not with the voice brought forward: that is how it was trained.
+
 ## Keeping up
 
 Playback is held until 6 seconds of subtitles are ready, for at most 15 seconds, not counting downloads. Pressing play ends the wait. If the picture catches up with the subtitles, playback is held again under the same rule.
 
-The recognizer may keep up to 20 seconds of audio before giving out a sentence. So “ready until” is the time heard minus 20 seconds, or the start of the first sentence still waiting for its translation, whichever comes first.
+The small recognizer may keep up to 20 seconds of audio before giving out a sentence. So “ready until” is the time heard minus 20 seconds, or the start of the first sentence still waiting for its translation, whichever comes first. The larger one gives out everything up to where its last window ended.
+
+The small recognizer gets through a film in seconds, so it always begins at the beginning. The larger one begins where the viewer is, and when the picture jumps more than 45 seconds past what it is about to hear, or back to a part it skipped, it goes there. The parts it has heard are remembered (`covered` in `src/app.rs`), and when it reaches the end it goes back to fill the holes.
 
 Changing the language increases a turn number. Work from older turns is dropped, including downloads. Sentences already heard are kept, so only the translation is redone.
 

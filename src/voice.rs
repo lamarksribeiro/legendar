@@ -8,7 +8,7 @@ use tinyasr::{Vad, VadState};
 pub const CHUNK: usize = 512;
 /// How much like speech a sound is, from 0 to 1: clear speech, and any voice at all.
 pub const CLEAR: f32 = 0.3;
-const FAINT: f32 = 0.1;
+pub const FAINT: f32 = 0.1;
 /// Chunks of clear speech (a minute) after which the choice between the two sounds is final.
 const SETTLED: usize = 60 * 1000 / 32;
 

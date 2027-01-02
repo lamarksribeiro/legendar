@@ -28,6 +28,8 @@ pub struct Input {
     /// Index of the audio stream in the file; `None`: the first.
     pub stream: Option<u64>,
     pub channels: Option<u64>,
+    /// Goes on as it happens, without an end to run ahead to.
+    pub live: bool,
     /// Language tag of the chosen track, to find the same one among HLS renditions.
     pub tag: Option<String>,
 }
@@ -44,11 +46,18 @@ pub struct Audio {
     child: Child,
     out: ChildStdout,
     started: bool,
+    /// Bytes until the end of the part that was asked for.
+    left: usize,
 }
 
 impl Read for Audio {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.out.read(buf)?;
+        let room = buf.len().min(self.left);
+        if room == 0 {
+            return Ok(0);
+        }
+        let n = self.out.read(&mut buf[..room])?;
+        self.left -= n;
         // No sound at all because ffmpeg failed is not the same as nobody speaking.
         if n == 0 && !buf.is_empty() && !self.started && !self.child.wait()?.success() {
             return Err(std::io::Error::other("could not open the audio"));
@@ -73,7 +82,8 @@ enum Source {
     Pieces(Vec<Piece>),
 }
 
-pub fn open(i: &Input) -> Result<Audio> {
+/// The sound between two moments (seconds).
+pub fn open(i: &Input, start: f64, end: f64) -> Result<Audio> {
     let url = match &i.page {
         Some(p) => match &i.found {
             Some(f) if opens(&f.url, PATIENCE) => f.url.clone(),
@@ -101,10 +111,20 @@ pub fn open(i: &Input) -> Result<Audio> {
             (Some((head, rx)), "pipe:0".into(), "0:a:0".into(), n)
         }
     };
+    // A file is opened at the right place. What comes through a pipe has to go by until then.
+    let skip = ["-ss".to_string(), format!("{start:.3}")];
+    let (before, after) = match (start > 0.0, feed.is_some()) {
+        (false, _) => (&skip[..0], &skip[..0]),
+        (true, false) => (&skip[..], &skip[..0]),
+        (true, true) => (&skip[..0], &skip[..]),
+    };
     let mut child = os::command("ffmpeg")
-        .args(["-v", "error", "-nostdin", "-i", &from, "-map", &map, "-vn", "-sn", "-dn", "-af"])
+        .args(["-v", "error", "-nostdin"])
+        .args(before)
+        .args(["-i", &from, "-map", &map, "-vn", "-sn", "-dn", "-af"])
         // `async` fills gaps with silence, so a hole in the stream does not shift every later subtitle.
         .arg(format!("aresample=async=1:first_pts=0,{},aresample={RATE}", two_ways(channels, can_enhance())))
+        .args(after)
         .args(["-f", "s16le", "pipe:1"])
         .stdin(if feed.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
@@ -127,7 +147,9 @@ pub fn open(i: &Input) -> Result<Audio> {
         });
     }
     let out = child.stdout.take().context("ffmpeg stdout")?;
-    Ok(Audio { child, out, started: false })
+    // Whole samples: 2 channels of 2 bytes. Without an end, more than there can be.
+    let left = ((end - start).max(0.0) * RATE as f64) as usize;
+    Ok(Audio { child, out, started: false, left: left.saturating_mul(4) })
 }
 
 /// One sound in, two out: left as recorded, right with the voice brought forward.
@@ -444,7 +466,7 @@ mod tests {
             wav.extend((data.len() as u32).to_le_bytes());
             wav.extend(data);
             std::fs::write(&file, wav).unwrap();
-            let mut audio = open(&Input { url: file.to_str().unwrap().into(), ..Default::default() }).unwrap();
+            let mut audio = open(&Input { url: file.to_str().unwrap().into(), ..Default::default() }, 0.0, f64::INFINITY).unwrap();
             let _ = crate::listen::second(&mut audio).unwrap(); // the filter takes a moment to settle
             let s = crate::listen::second(&mut audio).unwrap();
             [s.plain, s.voice].map(|x| x.iter().map(|v| v.abs()).sum::<f32>() / x.len() as f32)

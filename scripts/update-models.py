@@ -12,6 +12,10 @@ HF = "https://huggingface.co"
 SPEECH = "TelegramMessenger/TinyASR"
 # Bundles that would only duplicate a language another bundle already covers.
 SKIP = {"en-fa", "en-km"}
+# Languages the larger recognizer writes better than the small ones. See "Two recognizers" in docs/architecture.md.
+PRECISE = (
+    "cs da de el en es fi fr hr hu id it ja ko nl no pl pt ru sk sv tr vi zh"
+).split()
 OPUS = {
     "opus-en-pt": ("gabrielsmash/opus-mt-tc-big-en-pt-ct2-int8", "pt", ">>pob<<"),
     "opus-en-es": ("CristianRojaas/opus-mt-tc-big-en-es-ct2-int8", "es", None),
@@ -40,7 +44,19 @@ def entry(name, rev, files, path):
 def main():
     rev, files = repo(SPEECH)
     one = lambda p: entry(SPEECH, rev, files, f"models/{p}.gz")
-    out = {"vad": one("silero_vad.onnx"), "language_id": one("tinylid.bin"), "speech": [], "translation": []}
+    out = {"vad": one("silero_vad.onnx"), "language_id": one("tinylid.bin")}
+
+    def whisper(name, vocabulary):
+        rev, files = repo(name)
+        return {n: entry(name, rev, files, n) for n in ["config.json", "model.bin", vocabulary]}
+
+    out["language_id_large"] = whisper("Systran/faster-whisper-base", "vocabulary.txt")
+    out["speech"] = []
+    out["speech_large"] = {
+        "languages": PRECISE,
+        "files": whisper("Zoont/faster-whisper-large-v3-turbo-int8-ct2", "vocabulary.json"),
+    }
+    out["translation"] = []
     for path in sorted(files):
         if path.startswith("models/") and path.endswith(".tzf.gz"):
             key = path[len("models/"):-len(".tzf.gz")]

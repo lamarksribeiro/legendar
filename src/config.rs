@@ -9,11 +9,14 @@ pub struct Config {
     /// Subtitle language, or "off".
     pub subtitles: Option<String>,
     pub volume: f64,
+    /// The larger recognizer; `None`: if the computer is up to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precise: Option<bool>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { subtitles: None, volume: 100.0 }
+        Self { subtitles: None, volume: 100.0, precise: None }
     }
 }
 

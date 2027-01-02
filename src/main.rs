@@ -8,9 +8,11 @@ mod media;
 mod models;
 mod os;
 mod player;
+mod precise;
 mod subtitles;
 mod translate;
 mod voice;
+mod whisper;
 
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
@@ -24,6 +26,8 @@ Options:
   -t, --to <lang>       subtitle language, or \"off\" (default: the last one used, else the system's)
   -f, --from <lang>     spoken language (default: detected)
   -e, --export <file>   write the subtitles to an .srt file instead of opening the player
+      --precise         write with the larger model (814 MB, for computers with 8 threads and 8 GB)
+      --fast            write with the small models: lighter, less accurate
       --languages       list the languages
   -h, --help            show this help
   -V, --version         show the version
@@ -33,21 +37,21 @@ Examples:
   legendar --to pt-BR https://example.com/video.m3u8
   legendar --to es --export movie.es.srt movie.mkv";
 
-fn main() -> std::process::ExitCode {
+fn main() {
     os::prepare();
     match run() {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(()) => os::leave(true),
         Err(e) => {
             if !os::alert(&format!("{e:#}")) {
                 eprintln!("legendar: {e:#}");
             }
-            std::process::ExitCode::FAILURE
+            os::leave(false)
         }
     }
 }
 
 fn run() -> Result<()> {
-    let mut o = app::Options { files: vec![], target: None, source: None, mpv: vec![] };
+    let mut o = app::Options { files: vec![], target: None, source: None, precise: None, mpv: vec![] };
     let mut export = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -55,6 +59,8 @@ fn run() -> Result<()> {
         match a.as_str() {
             "-t" | "--to" => o.target = Some(target(&value()?)?),
             "-f" | "--from" => o.source = source(&value()?)?,
+            "--precise" => o.precise = Some(true),
+            "--fast" => o.precise = Some(false),
             "-e" | "--export" => export = Some(PathBuf::from(value()?)),
             "--languages" => return list(),
             "-h" | "--help" => {

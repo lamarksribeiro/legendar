@@ -18,7 +18,8 @@ Abra um filme, um clipe ou um link. O Legendar ouve adiante do ponto em que voc�
 ## O que ele faz
 
 - **Legendas em 36 idiomas** para vídeos falados em 72, com detecção automática do idioma falado.
-- **Rápido em um processador comum.** Um filme de 12 minutos é ouvido e traduzido em 5 segundos em um Core i5 de mesa.
+- **Entende música também.** Em computadores com 8 threads e 8 GB de memória, um modelo maior escreve o que é falado, e o que é cantado, bem antes de chegar na tela.
+- **Leve quando precisa.** Os outros computadores usam modelos pequenos: um filme de 12 minutos é ouvido e traduzido em 5 segundos em um Core i5 de mesa.
 - **Privado.** O áudio nunca sai da sua máquina. A rede só é usada para baixar os modelos de idioma e os vídeos que você abrir dela.
 - **Arquivos e links**: tudo o que o mpv toca, transmissões HLS e páginas como o YouTube, com o [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Respeita legendas boas.** Se o vídeo já traz legendas no seu idioma, são elas que aparecem. As geradas ficam a um clique.
@@ -51,7 +52,7 @@ tar xf legendar-x86_64-linux.tar.gz
 
 Para remover: `./legendar-x86_64-linux/install.sh --uninstall`. Para Arch há também um [PKGBUILD](packaging/arch/PKGBUILD).
 
-No primeiro uso de cada idioma os modelos são baixados: cerca de 35 MB para ouvir e de 240 a 340 MB para traduzir.
+No primeiro uso de cada idioma os modelos são baixados: de 240 a 340 MB para traduzir, e, para ouvir, 814 MB uma única vez para [24 deles](README.md#how-good-is-it), ou cerca de 35 MB cada para os outros e em computadores mais leves.
 
 ## Uso
 
@@ -62,6 +63,7 @@ legendar filme.mkv
 legendar --to pt-BR https://exemplo.com/stream/master.m3u8
 legendar --to pt-BR --export filme.pt-BR.srt filme.mkv   # sem janela, só o arquivo de legenda
 legendar --from ja --to pt-BR filme.mkv                  # quando preferir não depender da detecção
+legendar --fast filme.mkv                                # os modelos pequenos; --precise para o maior
 legendar --languages
 ```
 
@@ -79,6 +81,8 @@ O idioma escolhido fica guardado. A linha âmbar fina sob a barra de progresso m
 | <kbd>,</kbd> <kbd>.</kbd> | quadro a quadro | <kbd>Shift</kbd> <kbd>S</kbd> | captura de tela |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | capítulos | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | abrir arquivo / colar link |
 
+*Precisão*, no menu de legendas, escolhe entre o modelo maior (alta) e os pequenos (rápida). A alta é o padrão onde o computador dá conta.
+
 ## Qualidade
 
 Boa para acompanhar um filme, não para substituir um tradutor. Espere erros em nomes, músicas, gírias, vozes sobrepostas e cenas barulhentas. De inglês para português, espanhol, francês e italiano há um modelo dedicado a cada par; as outras combinações usam um modelo universal, mais fraco. As medições estão no [README em inglês](README.md#how-good-is-it).
@@ -87,7 +91,7 @@ Boa para acompanhar um filme, não para substituir um tradutor. Espere erros em 
 
 - Ainda não há versão para macOS.
 - Transmissões ao vivo não são suportadas: o Legendar precisa ouvir um pouco do futuro.
-- O áudio é sempre ouvido desde o começo; pular bem adiante logo depois de abrir uma transmissão longa pode deixar um tempo sem legenda.
+- Pular para um trecho que ainda não foi ouvido leva alguns segundos: na precisão alta, o Legendar vai direto para lá; com os modelos pequenos, chega lá desde o começo.
 - Vídeos com DRM (Netflix, Prime Video, Disney+…) não abrem.
 - HDR aparece como SDR em Wayland com placa NVIDIA, para evitar [uma queda](https://github.com/mpv-player/mpv/issues/18868).
 - Não identifica quem fala nem descreve sons.

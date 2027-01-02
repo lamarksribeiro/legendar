@@ -16,7 +16,7 @@ Todo ocurre en tu ordenador: sin cuenta, sin nube y sin necesidad de tarjeta gr�
 • Guarda los subtítulos en archivos .srt
 • Interfaz sencilla en español, inglés y portugués
 
-Conviene saber: la primera vez que usas un idioma se descargan sus modelos (unos 35 MB para escuchar y de 240 a 340 MB para traducir). Los subtítulos automáticos cometen errores, sobre todo en nombres, canciones, jerga y escenas ruidosas. No admite emisiones en directo ni vídeos con protección anticopia.
+Conviene saber: la primera vez que usas un idioma se descargan sus modelos (de 240 a 340 MB para traducir, y 814 MB para escuchar, o unos 35 MB en equipos más ligeros). Los subtítulos automáticos cometen errores, sobre todo en nombres, canciones, jerga y escenas ruidosas. No admite emisiones en directo ni vídeos con protección anticopia.
 
 Libre y de código abierto, con licencia Apache 2.0. Incluye mpv y FFmpeg, con licencia GPL.
 

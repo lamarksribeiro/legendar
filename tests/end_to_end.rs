@@ -1,4 +1,4 @@
-//! The real program on a real voice. Needs ffmpeg, mpv and the network (about 420 MB of models the first time):
+//! The real program on a real voice. Needs ffmpeg, mpv and the network (about 1.2 GB of models the first time):
 //! `cargo test --release -- --ignored`
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -25,9 +25,9 @@ fn home(name: &str) -> PathBuf {
     d
 }
 
-fn export(home: &Path, to: &str) -> String {
+fn export(home: &Path, to: &str, how: &str) -> String {
     let srt = home.join(format!("{to}.srt"));
-    let out = legendar(home).args(["--to", to, "--export"]).arg(&srt).arg(VOICE).output().unwrap();
+    let out = legendar(home).args([how, "--to", to, "--export"]).arg(&srt).arg(VOICE).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     std::fs::read_to_string(srt).unwrap().to_lowercase()
 }
@@ -36,11 +36,49 @@ fn export(home: &Path, to: &str) -> String {
 #[ignore = "downloads models"]
 fn hears_french_and_translates_it() {
     let home = home("export");
-    let fr = export(&home, "fr");
+    let fr = export(&home, "fr", "--fast");
     assert!(fr.starts_with("1\n00:00:0"), "{fr}");
     assert!(fr.contains("accident") && fr.contains("athlètes"), "{fr}");
-    let pt = export(&home, "pt-BR");
+    let pt = export(&home, "pt-BR", "--fast");
     assert!(pt.contains("acidente") && pt.contains("atletas"), "{pt}");
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+#[ignore = "downloads models"]
+fn hears_french_with_the_larger_model() {
+    let home = home("precise");
+    let fr = export(&home, "fr", "--precise");
+    assert!(fr.contains("accident") && fr.contains("athlètes"), "{fr}");
+    // It writes the text that is there once, in order.
+    let starts: Vec<&str> = fr.lines().filter_map(|l| l.split_once(" --> ")).map(|t| t.0).collect();
+    assert!(starts.windows(2).all(|w| w[0] < w[1]), "{fr}");
+    assert_eq!(fr.matches("athlètes").count(), export(&home, "fr", "--fast").matches("athlètes").count(), "{fr}");
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+#[ignore = "downloads models"]
+fn closes_in_the_middle_of_its_work() {
+    let home = home("close");
+    export(&home, "fr", "--precise"); // the model is here, so what follows is not a download
+    for wait in [500, 1500, 3000] {
+        let mut child =
+            legendar(&home).args(["--precise", "--from", "fr", "--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();
+        let socket = os::endpoint(&home.join(format!("legendar-{}", child.id())));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut to = loop {
+            match os::connect(&socket) {
+                Ok(s) => break s,
+                Err(e) => assert!(Instant::now() < deadline && child.try_wait().unwrap().is_none(), "no player: {e}"),
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        std::thread::sleep(Duration::from_millis(wait));
+        writeln!(to, "{}", json!({ "command": ["quit"] })).unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success(), "after {wait} ms: {status}");
+    }
     std::fs::remove_dir_all(home).unwrap();
 }
 
@@ -48,7 +86,7 @@ fn hears_french_and_translates_it() {
 #[ignore = "downloads models"]
 fn plays_with_subtitles() {
     let home = home("play");
-    let mut child = legendar(&home).args(["--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();
+    let mut child = legendar(&home).args(["--fast", "--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();
     let socket = os::endpoint(&home.join(format!("legendar-{}", child.id())));
     let deadline = Instant::now() + Duration::from_secs(90);
     let stream = loop {

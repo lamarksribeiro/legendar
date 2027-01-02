@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 /// Columns per line, the usual limit for subtitles. An ideograph takes two.
-const LINE: usize = 42;
+pub const LINE: usize = 42;
 /// How long a subtitle stays after the voice, and the least it is shown (seconds).
 const LINGER: f64 = 0.4;
 const SHORTEST: f64 = 1.2;
@@ -21,7 +21,7 @@ fn wide(c: char) -> bool {
     matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0x9FFF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE6F | 0xFF00..=0xFF60 | 0x20000..=0x3FFFF)
 }
 
-fn width(s: &str) -> usize {
+pub fn width(s: &str) -> usize {
     s.chars().map(|c| 1 + wide(c) as usize).sum()
 }
 

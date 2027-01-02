@@ -19,6 +19,8 @@ Legendar is licensed under the [Apache License 2.0](LICENSE). It includes, links
 | [SentencePiece](https://github.com/google/sentencepiece) | Apache-2.0 |
 | Rust crates listed in `Cargo.lock` | permissive licenses, mostly MIT or Apache-2.0; `cargo tree -f '{p} {l}'` prints each one |
 
+`src/whisper.rs` follows the decoding rules of [Whisper](https://github.com/openai/whisper) by OpenAI and [faster-whisper](https://github.com/SYSTRAN/faster-whisper) by SYSTRAN, both MIT.
+
 ## Downloaded on first use
 
 Addresses, versions and checksums are in [`models.json`](models.json).
@@ -27,6 +29,7 @@ Addresses, versions and checksums are in [`models.json`](models.json).
 |---|---|---|
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) speech and language identification | Apache-2.0 | none |
 | [Whisper base](https://huggingface.co/openai/whisper-base) by OpenAI, as [converted by Systran](https://huggingface.co/Systran/faster-whisper-base), only to identify languages | MIT | converted to CTranslate2 |
+| [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) by OpenAI, as [converted by Zoont](https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2) | MIT | converted to CTranslate2, int8 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | MIT | none |
 | [SMaLL-100](https://huggingface.co/alirezamsh/small100), as [converted by solavr](https://huggingface.co/solavr/small100-ctranslate2-int8) | MIT | converted to CTranslate2, int8 |
 | [Opus-MT tc-big](https://github.com/Helsinki-NLP/Opus-MT) by the Language Technology Research Group at the University of Helsinki: [en→pt](https://huggingface.co/gabrielsmash/opus-mt-tc-big-en-pt-ct2-int8), [en→es](https://huggingface.co/CristianRojaas/opus-mt-tc-big-en-es-ct2-int8), [en→fr](https://huggingface.co/VoragoStudios/gct-opus-mt-tc-big-en-fr-ct2), [en→it](https://huggingface.co/VoragoStudios/gct-opus-mt-tc-big-en-it-ct2) | CC BY 4.0 | converted to CTranslate2 by the linked authors |

@@ -2,6 +2,7 @@ use super::Place;
 use std::ffi::OsStr;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -16,7 +17,17 @@ pub fn connect(endpoint: &Path) -> std::io::Result<Connection> {
     UnixStream::connect(endpoint)
 }
 
-pub fn prepare() {}
+/// Between two steps, the threads of OpenMP spin while they wait, which makes everything several times slower when the
+/// computer has anything else to do, such as showing a video. The library reads this before `main`, so we start again.
+pub fn prepare() {
+    const POLICY: &str = "OMP_WAIT_POLICY";
+    if std::env::var_os(POLICY).is_none() {
+        if let Ok(us) = std::env::current_exe() {
+            // Comes back only if it fails, and then things just go slower.
+            let _ = Command::new(us).args(std::env::args_os().skip(1)).env(POLICY, "passive").exec();
+        }
+    }
+}
 
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     Command::new(program)
@@ -75,4 +86,11 @@ pub fn alert(_message: &str) -> bool {
 /// A file dialog that stays above the player.
 pub fn dialog(_window: Option<i64>) -> rfd::FileDialog {
     rfd::FileDialog::new()
+}
+
+/// Bytes of memory in this computer.
+pub fn memory() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kib = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().trim_end_matches(" kB");
+    Some(kib.trim().parse::<u64>().ok()? * 1024)
 }

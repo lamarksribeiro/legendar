@@ -11,7 +11,7 @@ cargo run --release -- film.mkv
 cargo fmt -p legendar
 cargo clippy --release --all-targets -p legendar --no-deps -- -D warnings
 cargo test --release
-cargo test --release -- --ignored   # real models and mpv; downloads about 420 MB once
+cargo test --release -- --ignored   # real models and mpv; downloads about 1.2 GB once
 ```
 
 Always use `--release`: speech recognition is far too slow without optimizations.
