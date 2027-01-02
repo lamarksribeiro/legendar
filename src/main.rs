@@ -10,6 +10,7 @@ mod os;
 mod player;
 mod subtitles;
 mod translate;
+mod voice;
 
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;

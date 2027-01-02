@@ -2,6 +2,7 @@
 use crate::language;
 use crate::media::{self, Input, RATE};
 use crate::models::{manifest, Store};
+use crate::voice::Clearest;
 use anyhow::{anyhow, Context, Result};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,10 +61,11 @@ pub fn run(store: &Store, job: Job, emit: &mut dyn FnMut(Event)) {
 }
 
 /// The same sound twice.
+#[derive(Clone)]
 pub struct Sound {
     /// As recorded: what tells languages apart best.
     pub plain: Vec<f32>,
-    /// With the voice brought forward: what is easiest to write down.
+    /// With the voice brought forward: what is usually easiest to write down.
     pub voice: Vec<f32>,
 }
 
@@ -85,7 +87,7 @@ pub fn second(audio: &mut media::Audio) -> Result<Sound> {
 fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool> {
     let running = || !job.cancel.load(Ordering::Relaxed);
     let mut audio = media::open(&job.input)?;
-    let mut heard: Vec<f32> = Vec::new();
+    let mut heard: Vec<Sound> = Vec::new();
     let vad = store.vad(&mut |_, _| running())?;
 
     let told = || job.input.found.as_ref()?.language.clone().filter(|l| manifest().speech_for(l).is_some());
@@ -94,7 +96,7 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
         None => {
             let mut next = || {
                 let s = second(&mut audio)?;
-                heard.extend_from_slice(&s.voice);
+                heard.push(s.clone());
                 Ok(s)
             };
             match language::identify(store, &vad, &mut next, &running, emit)? {
@@ -111,6 +113,7 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
         running()
     })?;
     emit(Event::Listening);
+    let mut best = Clearest::new(&vad)?;
     let mut models = Models::load_file(file, vad).map_err(anyhow::Error::msg)?;
     models.set_threads(threads());
     models.soften_vad(VOICE.0, VOICE.1);
@@ -121,19 +124,21 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     let mut words: Vec<Word> = Vec::new();
     let mut spoke = false;
     let mut seconds = 0.0;
-    let mut early = heard.chunks(RATE);
+    heard.iter().for_each(|s| best.hear(s));
+    let mut early = heard.into_iter();
     loop {
         if !running() {
             return Ok(true);
         }
-        let live;
-        let pcm = match early.next() {
-            Some(c) => c,
+        let sound = match early.next() {
+            Some(s) => s,
             None => {
-                live = second(&mut audio)?.voice;
-                &live
+                let s = second(&mut audio)?;
+                best.hear(&s);
+                s
             }
         };
+        let pcm = best.of(&sound);
         let end = pcm.is_empty();
         if end {
             asr.finish();

@@ -6,10 +6,11 @@ use crate::langs;
 use crate::listen::{threads, Event, Sound};
 use crate::media::RATE;
 use crate::models::{manifest, Store};
+use crate::voice::{self, Ear, CHUNK, CLEAR};
 use anyhow::{ensure, Context, Result};
 use ct2rs::{ComputeType, Config};
 use std::path::Path;
-use tinyasr::{lid, Vad, VadState};
+use tinyasr::lid;
 
 /// Clear speech (samples) the small model hears at first, and once more if it was not sure; and how sure it has to be.
 const WORDS: [usize; 2] = [8 * RATE, 16 * RATE];
@@ -21,11 +22,6 @@ const SONG: usize = 3;
 /// How far ahead of the others a language has to be to win before all the votes are in.
 const LEAD: f32 = 2.0;
 const VOTES: usize = 12;
-/// How much like speech a sound is, from 0 to 1: clear speech, and any voice at all.
-const CLEAR: f32 = 0.3;
-const FAINT: f32 = 0.1;
-/// Silero hears this many samples at a time.
-const CHUNK: usize = 512;
 
 /// Listens until it is sure. `next` gives the sound, and nothing at the end. `None`: nobody spoke, or `running` said stop.
 pub fn identify(
@@ -41,7 +37,7 @@ pub fn identify(
     })?;
     emit(Event::Listening);
     let small = lid::Model::from_file(file).map_err(anyhow::Error::msg)?;
-    let vad = Vad::from_onnx(&std::fs::read(vad)?).map_err(anyhow::Error::msg)?;
+    let vad = voice::model(vad)?;
     let (mut plain, mut voice) = (Ear::default(), Ear::default());
     let (mut words, mut stretch, mut waiting) = (Vec::new(), Vec::new(), Vec::new());
     // Once the small model has given up: the larger one, or nothing if it could not be had.
@@ -99,34 +95,6 @@ pub fn identify(
         }
     }
     Ok(None)
-}
-
-/// Silero over a sound that comes in pieces of any size.
-struct Ear {
-    state: VadState,
-    rest: Vec<f32>,
-    /// Chunks with some voice in them, until someone takes the count.
-    faint: usize,
-}
-
-impl Default for Ear {
-    fn default() -> Self {
-        Self { state: VadState::new(), rest: vec![], faint: 0 }
-    }
-}
-
-impl Ear {
-    /// Calls `each` with every chunk and how much it is like speech.
-    fn hear(&mut self, vad: &Vad, pcm: &[f32], mut each: impl FnMut(&[f32], f32)) {
-        self.rest.extend_from_slice(pcm);
-        let (chunks, rest) = self.rest.as_chunks::<CHUNK>();
-        for c in chunks {
-            let p = vad.chunk(&mut self.state, c);
-            self.faint += (p > FAINT) as usize;
-            each(c, p);
-        }
-        self.rest = rest.to_vec();
-    }
 }
 
 /// The languages the small model hears, the likeliest first. “other” is one of them.

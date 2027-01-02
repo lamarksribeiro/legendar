@@ -24,6 +24,7 @@ flowchart LR
 | `src/media.rs` | Turns any input into 16 kHz mono samples with ffmpeg. For HLS it reads the playlist itself, picks the lightest variant that has the audio and downloads 8 segments at a time. Gives the sound twice: as recorded, and with the voice brought forward by FFmpeg's `dialoguenhance`. Surround sound uses the centre channel, where the dialogue is |
 | `src/language.rs` | Tells which language is spoken: TinyASR's small identifier, and Whisper base on CTranslate2 when that one is not sure |
 | `src/listen.rs` | Voice detection and transcription with TinyASR. Gives out sentences with word timing |
+| `src/voice.rs` | Where a voice is heard, and which of the two sounds has it clearer: the one that is transcribed |
 | `src/translate.rs` | One thread with the translation model loaded, dedicated or universal |
 | `src/subtitles.rs` | Breaks sentences into cues of up to 2 lines and 42 columns and writes the `.srt` |
 | `src/models.rs` | `models.json`, downloads and checksums |
