@@ -11,8 +11,8 @@ use ct2rs::{ComputeType, Config};
 use std::path::Path;
 use tinyasr::{lid, Vad, VadState};
 
-/// Clear speech (samples) for the small model, and how sure it has to be to decide alone.
-const WORDS: usize = 8 * RATE;
+/// Clear speech (samples) the small model hears at first, and once more if it was not sure; and how sure it has to be.
+const WORDS: [usize; 2] = [8 * RATE, 16 * RATE];
 const SURE: f32 = 0.7;
 /// The larger model hears the sound as it is, this much at a time. Stretches without a voice are left out.
 const STRETCH: usize = 10 * RATE;
@@ -48,6 +48,7 @@ pub fn identify(
     let mut large: Option<Option<Large>> = None;
     let mut votes = Votes::default();
     let mut guess = None;
+    let mut asked = 0;
     while running() {
         let sound = next()?;
         let end = sound.plain.is_empty();
@@ -65,7 +66,9 @@ pub fn identify(
                 waiting.push(stretch);
             }
         }
-        if large.is_none() && (words.len() >= WORDS || waiting.len() >= SONG || end) {
+        let last = waiting.len() >= SONG || end;
+        if large.is_none() && (last || words.len() >= WORDS[asked.min(1)]) {
+            asked += 1;
             if !words.is_empty() {
                 let heard = ask_small(&small, &words);
                 if let Some(l) = heard.first().filter(|h| h.1 > SURE).and_then(|h| known(&h.0)) {
@@ -73,7 +76,7 @@ pub fn identify(
                 }
                 guess = heard.iter().find_map(|h| known(&h.0));
             }
-            if !waiting.is_empty() {
+            if !waiting.is_empty() && (last || asked >= WORDS.len()) {
                 // Without it (no network, say) the small one goes on, and its votes count just the same.
                 large = Some(Large::open(store, running, emit).ok());
                 emit(Event::Listening);
@@ -233,7 +236,7 @@ mod tests {
         let input = crate::media::Input { url: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fr.mkv").into(), ..Default::default() };
         let mut audio = crate::media::open(&input).unwrap();
         let mut x = Vec::new();
-        while x.len() < WORDS {
+        while x.len() < WORDS[0] {
             x.extend(crate::listen::second(&mut audio).unwrap().plain);
         }
         let small = lid::Model::from_file(store.language_id(&mut |_, _| true).unwrap()).unwrap();
