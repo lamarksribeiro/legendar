@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [1.0.2] - 2027-01-02
 
 - Songs, and voices under music or noise, get far more subtitles: the voice is brought forward before it is transcribed, and fainter speech is heard too.
 - Finds the spoken language of songs. When the first words leave doubt, a larger model (145 MB, downloaded only then) listens to more of the video.
