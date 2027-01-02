@@ -16,7 +16,7 @@ Tudo acontece no seu computador: sem conta, sem nuvem e sem precisar de placa de
 • Salva as legendas em arquivos .srt
 • Interface simples em português, inglês e espanhol
 
-Bom saber: no primeiro uso de cada idioma os modelos são baixados (de 240 a 340 MB para traduzir, e 814 MB para ouvir, ou cerca de 35 MB em computadores mais leves). Legendas automáticas erram, sobretudo em nomes, músicas, gírias e cenas barulhentas. Transmissões ao vivo e vídeos com proteção contra cópia não são suportados.
+Bom saber: no primeiro uso de cada idioma os modelos são baixados (de 240 a 340 MB para traduzir e cerca de 35 MB para ouvir; a primeira música precisa de mais 814 MB). Legendas automáticas erram, sobretudo em nomes, músicas, gírias e cenas barulhentas. Transmissões ao vivo e vídeos com proteção contra cópia não são suportados.
 
 Livre e de código aberto, sob a licença Apache 2.0. Inclui mpv e FFmpeg, sob a GPL.
 

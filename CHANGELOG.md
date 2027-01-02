@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org).
 
-## [1.2.0] - unreleased
+## [1.2.0] - 2027-01-02
 
 - Legendar now chooses by itself: the small, fast models for films and everything spoken, and the larger one for songs. A 12-minute film is ready in seconds again, instead of a minute and a half.
 - It tells a song by what the site says, or by the sound. A film does not wait for it.
