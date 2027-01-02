@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org).
 
+## [1.2.0] - unreleased
+
+- Legendar now chooses by itself: the small, fast models for films and everything spoken, and the larger one for songs. A 12-minute film is ready in seconds again, instead of a minute and a half.
+- It tells a song by what the site says, or by the sound. A film does not wait for it.
+- *Accuracy* in the subtitles menu has *Automatic*, *High* and *Fast*. Everyone starts with *Automatic*.
+- The larger model (814 MB) is downloaded only when there is a song to write down.
+- A computer that was too busy for the larger model once is no longer kept from it forever.
+
 ## [1.1.0] - 2027-01-02
 
 - Far better subtitles for songs and noisy scenes: a larger model, Whisper large-v3-turbo, now writes what is said in 24 languages, still on the processor and still on your computer. In 19 songs it caught 82% of the words, against 67% with the small models.

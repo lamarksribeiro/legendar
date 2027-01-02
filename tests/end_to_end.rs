@@ -12,6 +12,9 @@ mod os;
 
 const VOICE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fr.mkv");
 
+const FAST: &[&str] = &["--fast"];
+const PRECISE: &[&str] = &["--precise"];
+
 /// Preferences go to a temporary place; models stay where they are, to be downloaded once.
 fn legendar(home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_legendar"));
@@ -25,9 +28,9 @@ fn home(name: &str) -> PathBuf {
     d
 }
 
-fn export(home: &Path, to: &str, how: &str) -> String {
+fn export(home: &Path, to: &str, how: &[&str]) -> String {
     let srt = home.join(format!("{to}.srt"));
-    let out = legendar(home).args([how, "--to", to, "--export"]).arg(&srt).arg(VOICE).output().unwrap();
+    let out = legendar(home).args(how).args(["--to", to, "--export"]).arg(&srt).arg(VOICE).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     std::fs::read_to_string(srt).unwrap().to_lowercase()
 }
@@ -36,11 +39,19 @@ fn export(home: &Path, to: &str, how: &str) -> String {
 #[ignore = "downloads models"]
 fn hears_french_and_translates_it() {
     let home = home("export");
-    let fr = export(&home, "fr", "--fast");
+    let fr = export(&home, "fr", FAST);
     assert!(fr.starts_with("1\n00:00:0"), "{fr}");
     assert!(fr.contains("accident") && fr.contains("athlètes"), "{fr}");
-    let pt = export(&home, "pt-BR", "--fast");
+    let pt = export(&home, "pt-BR", FAST);
     assert!(pt.contains("acidente") && pt.contains("atletas"), "{pt}");
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+#[ignore = "downloads models"]
+fn speech_is_for_the_small_models() {
+    let home = home("automatic");
+    assert_eq!(export(&home, "fr", &[]), export(&home, "fr", FAST));
     std::fs::remove_dir_all(home).unwrap();
 }
 
@@ -48,12 +59,12 @@ fn hears_french_and_translates_it() {
 #[ignore = "downloads models"]
 fn hears_french_with_the_larger_model() {
     let home = home("precise");
-    let fr = export(&home, "fr", "--precise");
+    let fr = export(&home, "fr", PRECISE);
     assert!(fr.contains("accident") && fr.contains("athlètes"), "{fr}");
     // It writes the text that is there once, in order.
     let starts: Vec<&str> = fr.lines().filter_map(|l| l.split_once(" --> ")).map(|t| t.0).collect();
     assert!(starts.windows(2).all(|w| w[0] < w[1]), "{fr}");
-    assert_eq!(fr.matches("athlètes").count(), export(&home, "fr", "--fast").matches("athlètes").count(), "{fr}");
+    assert_eq!(fr.matches("athlètes").count(), export(&home, "fr", FAST).matches("athlètes").count(), "{fr}");
     std::fs::remove_dir_all(home).unwrap();
 }
 
@@ -61,7 +72,7 @@ fn hears_french_with_the_larger_model() {
 #[ignore = "downloads models"]
 fn closes_in_the_middle_of_its_work() {
     let home = home("close");
-    export(&home, "fr", "--precise"); // the model is here, so what follows is not a download
+    export(&home, "fr", PRECISE); // the model is here, so what follows is not a download
     for wait in [500, 1500, 3000] {
         let mut child =
             legendar(&home).args(["--precise", "--from", "fr", "--to", "fr", VOICE, "--", "--vo=null", "--ao=null"]).spawn().unwrap();

@@ -3,6 +3,7 @@ use crate::language;
 use crate::media::{self, Input, RATE};
 use crate::models::{manifest, Store};
 use crate::precise::{self, Heard};
+use crate::song::Judge;
 use crate::voice::Clearest;
 use crate::whisper::{is_stop, Whisper};
 use anyhow::{anyhow, Context, Result};
@@ -36,6 +37,9 @@ pub enum Event {
     Sentence(Sentence),
     /// Everything said before this moment has been given out.
     Until(f64),
+    /// The larger model is the one that writes, or it is not, when the job left it open or could not have it its way. If
+    /// it is, it begins again what the small one wrote while that was not known.
+    Precise(bool),
     /// This computer cannot keep up with the larger model.
     Slow,
     Finished,
@@ -48,8 +52,8 @@ pub struct Job {
     pub input: Input,
     /// Spoken language, when the person chose it.
     pub language: Option<String>,
-    /// With the larger model, where it is the better one.
-    pub precise: bool,
+    /// With the larger model, where it is the better one; `None`: if it is a song.
+    pub precise: Option<bool>,
     /// Nobody is watching: it may take its time.
     pub patient: bool,
     /// The part to hear (seconds).
@@ -108,6 +112,8 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     let running = || !job.cancel.load(Ordering::Relaxed);
     let mut audio = media::open(&job.input, job.from, job.to)?;
     let mut heard: Vec<Sound> = Vec::new();
+    // It works on the side while the language is found out.
+    let mut judge = job.precise.is_none().then(|| Judge::new(&job.input));
     let vad = store.vad(&mut |_, _| running())?;
 
     let told = || job.input.found.as_ref()?.language.clone().filter(|l| manifest().speech_for(l).is_some());
@@ -128,7 +134,23 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
     emit(Event::Language(language.clone()));
 
     // Live, there is no time to hear half a minute before writing.
-    if job.precise && !job.input.live && manifest().is_precise(&language) {
+    let mut precise = if job.input.live || !manifest().is_precise(&language) { Some(false) } else { job.precise };
+    if let Some(judge) = judge.as_mut().filter(|_| precise.is_none()) {
+        heard.iter().for_each(|s| judge.hear(&s.plain));
+        precise = judge.verdict(false);
+    }
+    if let Some(p) = precise.filter(|_| precise != job.precise) {
+        emit(Event::Precise(p));
+    }
+    if precise.is_none() {
+        // A film does not wait to be told from a song: the small one begins, and mostly stays.
+        match fast(store, &vad, job, &language, 0.0, heard, judge, &mut audio, emit)? {
+            Small::All { spoke } => return Ok(spoke),
+            Small::Song(all) => heard = all,
+        }
+        emit(Event::Precise(true));
+    }
+    if precise != Some(false) {
         // Without it (no network, no room on the disk) the small one does.
         let dir = store.speech_large(&mut |done, total| {
             emit(Event::Download { done, total });
@@ -153,15 +175,28 @@ fn listen(store: &Store, job: &Job, emit: &mut dyn FnMut(Event)) -> Result<bool>
                     emit(Event::Slow);
                     // An empty one would mean the end.
                     let rest = Some(rest).filter(|r| !r.plain.is_empty()).into_iter().collect();
-                    fast(store, &vad, job, &language, at, rest, &mut audio, emit).map(|_| true)
+                    fast(store, &vad, job, &language, at, rest, None, &mut audio, emit).map(|_| true)
                 }
             };
         }
+        emit(Event::Precise(false));
     }
-    fast(store, &vad, job, &language, 0.0, heard, &mut audio, emit)
+    match fast(store, &vad, job, &language, 0.0, heard, None, &mut audio, emit)? {
+        Small::All { spoke } => Ok(spoke),
+        Small::Song(_) => unreachable!("nobody was asked"),
+    }
 }
 
-/// With the small models, from the second `at` of the recording, where `early` begins. Whether anyone spoke.
+enum Small {
+    All {
+        spoke: bool,
+    },
+    /// It is a song, and this is all the sound so far.
+    Song(Vec<Sound>),
+}
+
+/// With the small models, from the second `at` of the recording, where `early` begins, for as long as `judge` does not
+/// say that it is a song.
 #[allow(clippy::too_many_arguments)]
 fn fast(
     store: &Store,
@@ -170,9 +205,10 @@ fn fast(
     language: &str,
     at: f64,
     early: Vec<Sound>,
+    mut judge: Option<Judge>,
     audio: &mut media::Audio,
     emit: &mut dyn FnMut(Event),
-) -> Result<bool> {
+) -> Result<Small> {
     let running = || !job.cancel.load(Ordering::Relaxed);
     let bundle = manifest().speech_for(language).ok_or_else(|| anyhow!("no speech model for “{language}”"))?;
     let file = store.speech(bundle, &mut |done, total| {
@@ -193,18 +229,38 @@ fn fast(
     let mut seconds = 0.0;
     early.iter().for_each(|s| best.hear(s));
     let mut early = early.into_iter();
+    // What the larger one would have to hear again.
+    let mut kept = Vec::new();
     loop {
         if !running() {
-            return Ok(true);
+            return Ok(Small::All { spoke: true });
         }
         let sound = match early.next() {
             Some(s) => s,
             None => {
                 let s = second(audio)?;
                 best.hear(&s);
+                judge.iter_mut().for_each(|j| j.hear(&s.plain));
                 s
             }
         };
+        if let Some(j) = &mut judge {
+            let end = sound.plain.is_empty();
+            if !end {
+                kept.push(sound.clone());
+            }
+            match j.verdict(end) {
+                Some(true) => {
+                    kept.extend(early);
+                    return Ok(Small::Song(kept));
+                }
+                Some(false) => {
+                    (judge, kept) = (None, Vec::new());
+                    emit(Event::Precise(false));
+                }
+                None => {}
+            }
+        }
         let pcm = best.of(&sound);
         let end = pcm.is_empty();
         if end {
@@ -227,7 +283,7 @@ fn fast(
         }
         if end {
             spoke |= flush(&mut words, at, emit);
-            return Ok(spoke);
+            return Ok(Small::All { spoke });
         }
         emit(Event::Until(at + (seconds - HOLD).max(0.0)));
     }

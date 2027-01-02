@@ -21,8 +21,8 @@ Open a film, a clip or a link. Legendar listens ahead of what you are watching, 
 ## Features
 
 - **Subtitles in 36 languages** for videos spoken in 72, with the spoken language detected automatically.
-- **Hears songs too.** On a computer with 8 threads and 8 GB of memory, a larger model writes what is said, and what is sung, well ahead of the picture.
-- **Light when it has to be.** Other computers use small models: a 12-minute film is heard and translated in 5 seconds on a desktop Core i5.
+- **Fast.** Small models write what is said: a 12-minute film is heard and translated in 5 seconds on a desktop Ryzen 7.
+- **Hears songs too.** It notices that a video is a song and, on a computer with 8 threads and 8 GB of memory, changes to a larger model that understands singing.
 - **Private.** The audio never leaves your machine. The network is only used to download language models, and for the videos you open from it.
 - **Files and links**: anything mpv plays, HLS streams, and pages such as YouTube with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Respects good subtitles.** If the video already has them in your language, those are used. The generated ones are one click away.
@@ -79,7 +79,7 @@ legendar film.mkv
 legendar --to pt-BR https://example.com/stream/master.m3u8
 legendar --to es --export film.es.srt film.mkv    # no window, just the subtitle file
 legendar --from ja --to en film.mkv               # when you would rather not rely on detection
-legendar --fast film.mkv                           # the small models; --precise for the larger one
+legendar --precise film.mkv                        # the larger model, whatever it is; --fast for the small ones
 legendar --languages
 ```
 
@@ -97,7 +97,7 @@ The language you pick is remembered. The thin amber line under the seek bar show
 | <kbd>,</kbd> <kbd>.</kbd> | frame by frame | <kbd>Shift</kbd> <kbd>S</kbd> | screenshot |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | chapters | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | open file / paste link |
 
-*Accuracy*, in the subtitles menu, chooses between the larger model (high) and the small ones (fast). High is the default where the computer can keep up with it.
+*Accuracy*, in the subtitles menu, is *Automatic*: songs get the larger model, where the computer can keep up with it, and everything else gets the small ones. *High* always uses the larger model, and *Fast* never does.
 
 The interface is in English, Portuguese and Spanish, following the system.
 
@@ -132,13 +132,13 @@ That is one short film, so take it as an indication. Scores are not comparable b
 
 ### How fast is it?
 
-*Tears of Steel* (12 min 14 s), local file, Core i5-12400F, models already downloaded:
+*Tears of Steel* (12 min 14 s), local file, Ryzen 7 7700 without using a graphics card, models already downloaded:
 
 | | Time for the whole film | Peak memory |
 |---|---|---|
-| English → Portuguese, high accuracy | 94 s | 1.5 GB |
-| English → Portuguese, fast | 5.4 s | 436 MB |
-| English → Japanese, fast | 5.7 s | 554 MB |
+| English → Portuguese, automatic | 5.1 s | 441 MB |
+| English → Japanese, automatic | 5.3 s | 605 MB |
+| English → Portuguese, high accuracy | 85 s | 1.5 GB |
 
 On a stream it also depends on the server: the audio is fetched ahead of the picture.
 

@@ -18,8 +18,8 @@ Abra um filme, um clipe ou um link. O Legendar ouve adiante do ponto em que voc�
 ## O que ele faz
 
 - **Legendas em 36 idiomas** para vídeos falados em 72, com detecção automática do idioma falado.
-- **Entende música também.** Em computadores com 8 threads e 8 GB de memória, um modelo maior escreve o que é falado, e o que é cantado, bem antes de chegar na tela.
-- **Leve quando precisa.** Os outros computadores usam modelos pequenos: um filme de 12 minutos é ouvido e traduzido em 5 segundos em um Core i5 de mesa.
+- **Rápido.** Modelos pequenos escrevem o que é falado: um filme de 12 minutos é ouvido e traduzido em 5 segundos em um Ryzen 7 de mesa.
+- **Entende música também.** Ele percebe que o vídeo é uma música e, em computadores com 8 threads e 8 GB de memória, passa para um modelo maior, que entende canto.
 - **Privado.** O áudio nunca sai da sua máquina. A rede só é usada para baixar os modelos de idioma e os vídeos que você abrir dela.
 - **Arquivos e links**: tudo o que o mpv toca, transmissões HLS e páginas como o YouTube, com o [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Respeita legendas boas.** Se o vídeo já traz legendas no seu idioma, são elas que aparecem. As geradas ficam a um clique.
@@ -63,7 +63,7 @@ legendar filme.mkv
 legendar --to pt-BR https://exemplo.com/stream/master.m3u8
 legendar --to pt-BR --export filme.pt-BR.srt filme.mkv   # sem janela, só o arquivo de legenda
 legendar --from ja --to pt-BR filme.mkv                  # quando preferir não depender da detecção
-legendar --fast filme.mkv                                # os modelos pequenos; --precise para o maior
+legendar --precise filme.mkv                             # o modelo maior, seja o que for; --fast para os pequenos
 legendar --languages
 ```
 
@@ -81,7 +81,7 @@ O idioma escolhido fica guardado. A linha âmbar fina sob a barra de progresso m
 | <kbd>,</kbd> <kbd>.</kbd> | quadro a quadro | <kbd>Shift</kbd> <kbd>S</kbd> | captura de tela |
 | <kbd>PgUp</kbd> <kbd>PgDn</kbd> | capítulos | <kbd>Ctrl</kbd> <kbd>O</kbd> / <kbd>V</kbd> | abrir arquivo / colar link |
 
-*Precisão*, no menu de legendas, escolhe entre o modelo maior (alta) e os pequenos (rápida). A alta é o padrão onde o computador dá conta.
+*Precisão*, no menu de legendas, é *Automática*: músicas usam o modelo maior, onde o computador dá conta, e todo o resto usa os pequenos. *Alta* usa sempre o maior e *Rápida*, nunca.
 
 ## Qualidade
 

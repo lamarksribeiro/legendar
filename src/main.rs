@@ -9,12 +9,14 @@ mod models;
 mod os;
 mod player;
 mod precise;
+mod song;
 mod subtitles;
 mod translate;
 mod voice;
 mod whisper;
 
 use anyhow::{bail, Context, Result};
+use config::Accuracy;
 use std::path::PathBuf;
 
 const HELP: &str = "\
@@ -27,7 +29,7 @@ Options:
   -f, --from <lang>     spoken language (default: detected)
   -e, --export <file>   write the subtitles to an .srt file instead of opening the player
       --precise         write with the larger model (814 MB, for computers with 8 threads and 8 GB)
-      --fast            write with the small models: lighter, less accurate
+      --fast            write with the small models (default: the larger one for songs, the small ones for the rest)
       --languages       list the languages
   -h, --help            show this help
   -V, --version         show the version
@@ -51,7 +53,7 @@ fn main() {
 }
 
 fn run() -> Result<()> {
-    let mut o = app::Options { files: vec![], target: None, source: None, precise: None, mpv: vec![] };
+    let mut o = app::Options { files: vec![], target: None, source: None, accuracy: None, mpv: vec![] };
     let mut export = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -59,8 +61,8 @@ fn run() -> Result<()> {
         match a.as_str() {
             "-t" | "--to" => o.target = Some(target(&value()?)?),
             "-f" | "--from" => o.source = source(&value()?)?,
-            "--precise" => o.precise = Some(true),
-            "--fast" => o.precise = Some(false),
+            "--precise" => o.accuracy = Some(Accuracy::High),
+            "--fast" => o.accuracy = Some(Accuracy::Fast),
             "-e" | "--export" => export = Some(PathBuf::from(value()?)),
             "--languages" => return list(),
             "-h" | "--help" => {

@@ -21,7 +21,7 @@ local WORDS = {
         saved = 'Saved to %s', no_link = 'There is no link in the clipboard', failed = 'Subtitles failed: %s',
         opening = 'Opening the link', cannot_open_link = 'Could not open this link. Video pages need an up-to-date yt-dlp',
         cannot_open = 'Could not open this video', shot = 'Screenshot saved', none = 'No subtitles to save yet', normal = 'Normal',
-        accuracy = 'Accuracy', high = 'High', fast = 'Fast',
+        accuracy = 'Accuracy', automatic = 'Automatic', high = 'High', fast = 'Fast',
     },
     pt = {
         drop = 'Solte um vídeo aqui', hint = 'ou comece por um destes', open = 'Abrir arquivo', paste = 'Colar link',
@@ -34,7 +34,7 @@ local WORDS = {
         saved = 'Salvo em %s', no_link = 'Não há um link na área de transferência', failed = 'Falha nas legendas: %s',
         opening = 'Abrindo o link', cannot_open_link = 'Não foi possível abrir este link. Páginas de vídeo precisam do yt-dlp atualizado',
         cannot_open = 'Não foi possível abrir este vídeo', shot = 'Imagem salva', none = 'Ainda não há legendas para salvar', normal = 'Normal',
-        accuracy = 'Precisão', high = 'Alta', fast = 'Rápida',
+        accuracy = 'Precisão', automatic = 'Automática', high = 'Alta', fast = 'Rápida',
     },
     es = {
         drop = 'Suelta un video aquí', hint = 'o empieza con uno de estos', open = 'Abrir archivo', paste = 'Pegar enlace',
@@ -47,7 +47,7 @@ local WORDS = {
         saved = 'Guardado en %s', no_link = 'No hay un enlace en el portapapeles', failed = 'Fallaron los subtítulos: %s',
         opening = 'Abriendo el enlace', cannot_open_link = 'No se pudo abrir este enlace. Las páginas de video necesitan yt-dlp actualizado',
         cannot_open = 'No se pudo abrir este video', shot = 'Captura guardada', none = 'Aún no hay subtítulos que guardar', normal = 'Normal',
-        accuracy = 'Precisión', high = 'Alta', fast = 'Rápida',
+        accuracy = 'Precisión', automatic = 'Automática', high = 'Alta', fast = 'Rápida',
     },
 }
 local T = WORDS[opt.ui] or WORDS.en
@@ -223,6 +223,8 @@ local function stepper(label, property, step, low, high, show)
     return { label = label, value = show(mp.get_property_number(property) or 0), less = move(-step), more = move(step) }
 end
 
+local ACCURACY = { auto = 'automatic', high = 'high', fast = 'fast' }
+
 local MENUS = {
     subtitles = function()
         local on = engine.phase ~= 'off' and engine.phase ~= 'embedded' and engine.target
@@ -239,8 +241,7 @@ local MENUS = {
         local heard = engine.source and name_of(engine.source) or nil
         items[#items + 1] = { label = T.spoken, value = heard or '…', to = 'spoken' }
         if on then
-            items[#items + 1] = { label = T.accuracy, value = engine.precise and T.high or T.fast,
-                run = function() say('precise', engine.precise and 'off' or 'on') end }
+            items[#items + 1] = { label = T.accuracy, value = T[ACCURACY[engine.accuracy]], to = 'accuracy' }
         end
         if on and engine.source then items[#items + 1] = { label = T.save, run = function() say('save') end } end
         return T.subtitles, items
@@ -260,6 +261,16 @@ local MENUS = {
                 run = function() say('source', l.code) end }
         end
         return T.spoken, items
+    end,
+    accuracy = function()
+        local items = {}
+        for _, id in ipairs({ 'auto', 'high', 'fast' }) do
+            local is = id == engine.accuracy
+            -- what it came to, once it is known
+            local note = is and id == 'auto' and engine.precise ~= nil and (engine.precise and T.high or T.fast) or nil
+            items[#items + 1] = { label = T[ACCURACY[id]], checked = is, note = note, run = function() say('accuracy', id) end }
+        end
+        return T.accuracy, items
     end,
     audio = function()
         local items = {}
@@ -284,7 +295,7 @@ local MENUS = {
         }
     end,
 }
-local PARENT = { targets = 'subtitles', spoken = 'subtitles' }
+local PARENT = { targets = 'subtitles', spoken = 'subtitles', accuracy = 'subtitles' }
 local ROW, MENU_WIDTH = 38, 350
 
 local function choose(item)

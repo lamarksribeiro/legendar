@@ -1,6 +1,6 @@
 //! Ties it together: the player says what is on screen, `listen` hears it ahead of time, `translate` turns it into the
 //! chosen language, and the subtitle file is refreshed when nobody would notice.
-use crate::config::Config;
+use crate::config::{Accuracy, Config};
 use crate::langs;
 use crate::listen::{self, Job, Sentence};
 use crate::media::{self, Input};
@@ -79,8 +79,11 @@ pub struct App {
     target: Option<String>,
     /// Spoken language chosen by hand.
     chosen: Option<String>,
-    /// With the larger recognizer.
-    precise: bool,
+    accuracy: Accuracy,
+    /// With the larger recognizer; `None`: not known yet, it depends on what is heard.
+    precise: Option<bool>,
+    /// This computer did not keep up with it.
+    slow: bool,
 
     input: Option<Input>,
     phase: Phase,
@@ -155,7 +158,7 @@ pub struct Options {
     pub files: Vec<String>,
     pub target: Option<String>,
     pub source: Option<String>,
-    pub precise: Option<bool>,
+    pub accuracy: Option<Accuracy>,
     pub mpv: Vec<String>,
 }
 
@@ -169,7 +172,7 @@ fn new(o: &Options, dir: &Path) -> Result<(App, Receiver<Msg>)> {
     });
     let config = Config::load();
     let wanted = o.target.clone().or(config.subtitles.clone()).unwrap_or_else(|| langs::target(&langs::locale()).unwrap_or("en").into());
-    let precise = o.precise.or(config.precise).unwrap_or_else(precise::suits);
+    let accuracy = o.accuracy.unwrap_or(config.accuracy);
     let app = App {
         tx,
         store,
@@ -179,7 +182,9 @@ fn new(o: &Options, dir: &Path) -> Result<(App, Receiver<Msg>)> {
         srt: dir.join("subtitles.srt"),
         target: langs::target(&wanted).map(String::from),
         chosen: o.source.clone(),
-        precise,
+        accuracy,
+        precise: None,
+        slow: false,
         input: None,
         phase: Phase::Idle,
         error: String::new(),
@@ -454,10 +459,14 @@ impl App {
                     self.start();
                 }
             }
-            ["precise", on] => {
-                self.precise = *on == "on";
-                self.config.precise = Some(self.precise);
-                if self.input.is_some() && self.target.is_some() && self.working {
+            ["accuracy", which] => {
+                let Ok(accuracy) = serde_json::from_value(json!(which)) else { return };
+                if accuracy == self.accuracy && !self.slow {
+                    return;
+                }
+                (self.accuracy, self.config.accuracy, self.slow) = (accuracy, accuracy, false);
+                let same = self.precise.is_some() && self.precise == self.recognizer();
+                if self.input.is_some() && self.target.is_some() && self.working && !same {
                     self.reset();
                     self.start();
                 }
@@ -541,15 +550,27 @@ impl App {
         }
     }
 
+    /// Whether the larger recognizer is the one for this video; `None`: only the sound tells.
+    fn recognizer(&self) -> Option<bool> {
+        let input = self.input.as_ref()?;
+        match self.accuracy {
+            Accuracy::High => Some(true),
+            Accuracy::Fast => Some(false),
+            Accuracy::Auto if self.slow || input.live || !precise::suits() => Some(false),
+            Accuracy::Auto => input.found.as_ref().is_some_and(|f| f.music).then_some(true),
+        }
+    }
+
     fn start(&mut self) {
         if self.input.is_none() {
             return;
         }
+        self.precise = self.recognizer();
         self.working = true;
         self.phase = Phase::Detect;
         // The larger model takes a while to go through a film: it begins where the viewer is.
         self.pos = self.player.as_ref().and_then(|p| p.get("time-pos").as_f64()).unwrap_or(self.pos);
-        self.listen(if self.precise && self.pos > LEAP { self.pos - LEAD } else { 0.0 }, f64::INFINITY);
+        self.listen(if self.precise == Some(true) && self.pos > LEAP { self.pos - LEAD } else { 0.0 }, f64::INFINITY);
         let _ = subtitles::write(&self.srt, &[]);
         if let Some(p) = &self.player {
             p.ask(json!(["sub-add", self.srt, "select", "Legendar"]));
@@ -590,7 +611,7 @@ impl App {
             return;
         }
         let next = self.heard_from(self.pos);
-        let coming = next >= self.from && (!self.precise || next - self.heard <= LEAP);
+        let coming = next >= self.from && (self.precise != Some(true) || next - self.heard <= LEAP);
         if next.is_finite() && !coming {
             self.keep();
             // A little before, for the beginning of what is being said, but not over what was already heard.
@@ -645,10 +666,16 @@ impl App {
                 }
             }
             Until(t) => self.heard = t,
-            Slow => {
-                self.precise = false;
-                self.config.precise = Some(false);
+            Precise(p) => {
+                // What the small one wrote in the meantime makes way for what the larger one will.
+                if p && self.precise.is_none() {
+                    self.sentences.clear();
+                    self.heard = self.from;
+                    self.retranslate();
+                }
+                self.precise = Some(p);
             }
+            Slow => (self.precise, self.slow) = (Some(false), true),
             Finished | NoSpeech => {
                 if self.whole() {
                     self.finished = true;
@@ -878,6 +905,7 @@ impl App {
             "as_spoken": self.as_spoken(),
             "download": (self.download * 100.0).round(),
             "size": self.size,
+            "accuracy": self.accuracy,
             "precise": self.precise,
             "ready": if ready.is_finite() { json!(ready.round()) } else { json!(-1) },
             "track": self.track,

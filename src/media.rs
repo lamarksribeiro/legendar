@@ -39,6 +39,8 @@ pub struct Found {
     pub url: String,
     /// What the site says is spoken. In songs, a better guess than listening.
     pub language: Option<String>,
+    /// The site files it under music.
+    pub music: bool,
 }
 
 /// PCM s16le, two channels. Dropping it stops ffmpeg.
@@ -210,7 +212,8 @@ pub fn found(json: &str) -> Option<Found> {
         None => Some(&v).filter(sound)?,
     };
     let url = f["url"].as_str().filter(|u| u.starts_with("http"))?.into();
-    Some(Found { url, language: f["language"].as_str().map(|l| langs::base(l).to_lowercase()) })
+    let music = v["categories"].as_array().is_some_and(|l| l.iter().any(|c| c == "Music"));
+    Some(Found { url, language: f["language"].as_str().map(|l| langs::base(l).to_lowercase()), music })
 }
 
 fn ask_site(page: &str) -> Result<String> {
@@ -223,7 +226,16 @@ fn ask_site(page: &str) -> Result<String> {
     s.lines().next().filter(|l| l.starts_with("http")).map(String::from).context("yt-dlp found no audio")
 }
 
-fn channels(from: &str, stdin: Option<&[u8]>) -> u64 {
+/// How long a file is (seconds).
+pub fn length(file: &str) -> Option<f64> {
+    let o = os::command("ffprobe")
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "-i", file])
+        .stdin(Stdio::null())
+        .output();
+    String::from_utf8_lossy(&o.ok()?.stdout).trim().parse().ok()
+}
+
+pub fn channels(from: &str, stdin: Option<&[u8]>) -> u64 {
     let p = os::command("ffprobe")
         .args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", "-i", from])
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -489,10 +501,10 @@ mod tests {
 
     #[test]
     fn takes_the_audio_the_player_found() {
-        let two = r#"{"requested_formats":[{"acodec":"none","url":"https://v"},{"acodec":"opus","url":"https://a","language":"en-US"}]}"#;
-        assert_eq!(found(two), Some(Found { url: "https://a".into(), language: Some("en".into()) }));
-        let one = r#"{"acodec":"aac","url":"https://both","language":null}"#;
-        assert_eq!(found(one), Some(Found { url: "https://both".into(), language: None }));
+        let two = r#"{"categories":["Music"],"requested_formats":[{"acodec":"none","url":"https://v"},{"acodec":"opus","url":"https://a","language":"en-US"}]}"#;
+        assert_eq!(found(two), Some(Found { url: "https://a".into(), language: Some("en".into()), music: true }));
+        let one = r#"{"categories":["Education"],"acodec":"aac","url":"https://both","language":null}"#;
+        assert_eq!(found(one), Some(Found { url: "https://both".into(), language: None, music: false }));
         assert_eq!(found(r#"{"_type":"playlist","entries":[]}"#), None);
         assert_eq!(found(""), None);
     }
